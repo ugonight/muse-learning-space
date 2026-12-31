@@ -26,6 +26,20 @@ docker compose up -d --build
 
 初回起動時に、トピック・問題のseedデータと、`data\progress-import.json` に入っている個人の進捗（理解度・履歴・正誤など）が自動で取り込まれます。
 
+### 「Virtual Machine Platform is not enabled」と出る場合
+
+Docker DesktopのWSL 2バックエンドには、Windows機能「仮想マシン プラットフォーム」が必要です。管理者として開いたPowerShellで次を実行し、Windowsを再起動してください（Docker Desktopだけの再起動では足りません）。
+
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform
+```
+
+### Dドライブで使う場合
+
+- プロジェクト自体は `D:\learning-space` のようにDドライブへ展開して構いません。その場合、`data\app.db` もDドライブに保存されます。
+- Dockerイメージやビルドキャッシュを置くディスクイメージもDドライブへ移せます。Docker Desktopが起動した状態で **Settings → Resources → Advanced → Disk image location** を `D:\Docker\data` などに変更し、**Apply & Restart** を押してください。
+- Docker Desktop本体や設定の一部はCドライブに残ります。DドライブはNTFSの内蔵ドライブを推奨します（リムーバブル／ネットワークドライブは避けてください）。
+
 ### 停止・再起動・ログ
 
 ```powershell
