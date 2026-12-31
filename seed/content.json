@@ -1,0 +1,3817 @@
+{
+  "version": 1,
+  "categories": [
+    {
+      "id": "rust",
+      "name": "Rust",
+      "note": "",
+      "sortOrder": 1,
+      "questionIdPrefix": "RS",
+      "extra": {
+        "originalId": 1
+      }
+    },
+    {
+      "id": "azure-az-900",
+      "name": "Azure (AZ-900)",
+      "note": "",
+      "sortOrder": 2,
+      "questionIdPrefix": "AZ",
+      "extra": {
+        "originalId": 3
+      }
+    },
+    {
+      "id": "cpp",
+      "name": "C++",
+      "note": "今後追加予定",
+      "sortOrder": 3,
+      "questionIdPrefix": "CPP",
+      "extra": {
+        "originalId": 2
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "rust-g1",
+      "categoryId": "rust",
+      "name": "基本文法・文字列",
+      "sortOrder": 1,
+      "extra": {}
+    },
+    {
+      "id": "rust-g2",
+      "categoryId": "rust",
+      "name": "所有権・借用・ライフタイム",
+      "sortOrder": 2,
+      "extra": {}
+    },
+    {
+      "id": "rust-g3",
+      "categoryId": "rust",
+      "name": "スマートポインタ・内部可変性",
+      "sortOrder": 3,
+      "extra": {}
+    },
+    {
+      "id": "rust-g4",
+      "categoryId": "rust",
+      "name": "標準ライブラリ",
+      "sortOrder": 4,
+      "extra": {}
+    },
+    {
+      "id": "rust-g5",
+      "categoryId": "rust",
+      "name": "並行処理",
+      "sortOrder": 5,
+      "extra": {}
+    },
+    {
+      "id": "rust-g6",
+      "categoryId": "rust",
+      "name": "エラー処理",
+      "sortOrder": 6,
+      "extra": {}
+    },
+    {
+      "id": "rust-g7",
+      "categoryId": "rust",
+      "name": "クレート・非同期",
+      "sortOrder": 7,
+      "extra": {}
+    },
+    {
+      "id": "azure-az-900-g1",
+      "categoryId": "azure-az-900",
+      "name": "クラウドの概念を説明する",
+      "sortOrder": 1,
+      "extra": {}
+    },
+    {
+      "id": "azure-az-900-g2",
+      "categoryId": "azure-az-900",
+      "name": "Azureのアーキテクチャとサービスを説明する",
+      "sortOrder": 2,
+      "extra": {}
+    },
+    {
+      "id": "azure-az-900-g3",
+      "categoryId": "azure-az-900",
+      "name": "Azureの管理とガバナンスを説明する",
+      "sortOrder": 3,
+      "extra": {}
+    }
+  ],
+  "topics": [
+    {
+      "id": "1",
+      "categoryId": "rust",
+      "groupId": "rust-g3",
+      "title": "Rc・Weak・RefCellの役割分担と循環参照",
+      "summary": "Rcは共有所有、Weakは所有しない弱い参照、RefCellは実行時検査つきの内部可変性。循環参照は片方向をWeakにして断ち切る。",
+      "tags": [
+        "スマートポインタ",
+        "所有権",
+        "実行時"
+      ],
+      "sortOrder": 1,
+      "blocks": [
+        {
+          "heading": "3つの役割",
+          "items": [
+            "`Rc<T>`：1つの値を複数の所有者で共有する。強い参照カウントが0になった時点で値が解放される。シングルスレッド専用。",
+            "`Weak<T>`：所有しない弱い参照。対象を生かし続けない。使うときは `upgrade()` して `Option<Rc<T>>` を受け取る（生きていれば `Some`、解放済みなら `None`）。",
+            "`RefCell<T>`：共有参照しかなくても中身を変更できる（内部可変性）。借用ルールの検査はコンパイル時ではなく実行時に行われ、違反するとpanicする。",
+            "典型的な組み合わせは `Rc<RefCell<T>>`。「複数の場所から共有しつつ、中身も変更したい」ときに使う。"
+          ],
+          "type": "points"
+        },
+        {
+          "body": "2つの `Rc` が互いを指し合うと、外側の変数をすべて `drop` しても強い参照カウントがどちらも1残るため、値は永遠に解放されません。panicは起きず、静かにメモリリークします。\n\n防ぎ方は所有の向きを一方通行にすることです。親→子は `Rc`（所有する）、子→親は `Weak`（所有しない）。子は親を生かし続ける必要がない、という前提が成り立つ場面で使えます。",
+          "heading": "循環参照でリークする仕組み",
+          "type": "section"
+        },
+        {
+          "caption": "左：Rc同士の循環はカウントが0にならずリーク。右：子→親をWeakにすると断ち切れる。",
+          "kind": "cycle",
+          "type": "diagram"
+        },
+        {
+          "caption": "子を作った後から親を設定したい場合は、parent を RefCell<Option<Weak<Parent>>> にして後から入れる形もよく使われます。",
+          "code": "use std::cell::RefCell;\nuse std::rc::{Rc, Weak};\n\nstruct Parent {\n    children: RefCell<Vec<Rc<Child>>>,\n}\n\nstruct Child {\n    parent: Weak<Parent>,\n}\n\nfn main() {\n    let parent = Rc::new(Parent {\n        children: RefCell::new(Vec::new()),\n    });\n\n    let child = Rc::new(Child {\n        parent: Rc::downgrade(&parent), // 弱い参照を作る\n    });\n    parent.children.borrow_mut().push(Rc::clone(&child));\n\n    // 子から親へアクセスするときは upgrade() する\n    if let Some(p) = child.parent.upgrade() {\n        println!(\"親はまだ生きている: 子は{}人\", p.children.borrow().len());\n    }\n}",
+          "language": "rust",
+          "title": "親→子はRc、子→親はWeak",
+          "type": "code"
+        },
+        {
+          "code": "use std::rc::Rc;\n\nfn main() {\n    let a = Rc::new(String::from(\"hi\"));\n    let w = Rc::downgrade(&a);\n    let b = w.upgrade().unwrap(); // 強い参照を1つ増やす\n\n    drop(a);\n\n    // b が持っているので値は生きていて、upgrade も成功する\n    println!(\"{} {}\", b, w.upgrade().is_some()); // hi true\n}",
+          "language": "rust",
+          "title": "upgrade()で得たRcが値を生かし続ける",
+          "type": "code"
+        },
+        {
+          "caption": "lock() が空の shared_ptr を返したら対象は解放済み。Rustの None に対応します。",
+          "code": "#include <iostream>\n#include <memory>\n#include <string>\n\nint main() {\n    auto a = std::make_shared<std::string>(\"hi\");\n    std::weak_ptr<std::string> w = a;\n\n    if (auto b = w.lock()) { // Rust の upgrade() に相当\n        std::cout << *b << \"\\n\"; // hi\n    }\n    a.reset();\n    std::cout << std::boolalpha << !w.expired() << \"\\n\"; // false\n}",
+          "language": "cpp",
+          "title": "C++：shared_ptr と weak_ptr",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "共有所有",
+              "left": "Rc<T>（単一スレッド）/ Arc<T>（複数スレッド）",
+              "right": "shared_ptr<T>（参照カウントはアトミック）"
+            },
+            {
+              "label": "弱い参照",
+              "left": "Weak<T>、upgrade() → Option<Rc<T>>",
+              "right": "weak_ptr<T>、lock() → shared_ptr<T>（空なら解放済み）"
+            },
+            {
+              "label": "循環参照",
+              "left": "Rc同士でリーク。Weakで断ち切る",
+              "right": "shared_ptr同士でリーク。weak_ptrで断ち切る"
+            },
+            {
+              "label": "内部可変性",
+              "left": "RefCell<T>（実行時に借用検査、違反でpanic）",
+              "right": "対応する標準型はない。mutable や生ポインタで自己責任"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "Weakを持っているだけでは対象は生かし続けられない。upgrade() して得た Rc を保持している間だけ生きる。",
+            "Rc<RefCell<T>> で循環を作ると、borrow_mut() のガードが文の終わりで解放されるためpanicはせず、静かにリークする。",
+            "Rcはスレッドをまたげない（SendでもSyncでもない）。スレッド間共有は Arc<T> を使う。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 1,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "スマートポインタ・内部可変性"
+      }
+    },
+    {
+      "id": "2",
+      "categoryId": "rust",
+      "groupId": "rust-g3",
+      "title": "RefCellのガードの生存期間",
+      "summary": "borrow_mut() のガード（RefMut）は最後の使用ではなくスコープの終わりまで生きる。早く終わらせるには drop() かブロックで囲む。",
+      "tags": [
+        "RefCell",
+        "借用",
+        "実行時"
+      ],
+      "sortOrder": 2,
+      "blocks": [
+        {
+          "body": "`borrow()` や `borrow_mut()` が返すガード（`Ref<T>` / `RefMut<T>`）は、借用中であることを示す札のようなものです。ガードが `drop` されるまで借用は続き、その間に再度 `borrow_mut()` すると実行時にpanicします。\n\n重要なのは、ガードが「最後に使った場所」ではなく**スコープを抜ける時点**まで生きることです。ガードには `drop` 時に借用フラグを戻すという副作用があるため、コンパイラは最後の使用をもって早めに終わらせることができません。",
+          "heading": "ガードは「借用中の札」",
+          "type": "section"
+        },
+        {
+          "caption": "RefMutガードは drop(a) かスコープ終了まで借用フラグを保持し続ける。",
+          "kind": "guard",
+          "type": "diagram"
+        },
+        {
+          "caption": "a を使う処理をブロック { } で囲んでスコープを短くする方法でも同じです。",
+          "code": "use std::cell::RefCell;\nuse std::rc::Rc;\n\nfn main() {\n    let x = Rc::new(RefCell::new(1));\n    let y = Rc::clone(&x);\n\n    let mut a = x.borrow_mut();\n    *a += 1;\n\n    // a はまだ生きているので、ここで panic する\n    // *y.borrow_mut() += 10;\n\n    drop(a); // 明示的にガードを終わらせる\n    *y.borrow_mut() += 10;\n\n    println!(\"{}\", x.borrow()); // 12\n}",
+          "language": "rust",
+          "title": "panicする例と直し方",
+          "type": "code"
+        },
+        {
+          "body": "借用できるかどうか分からない場面では、失敗を `Result` で返す `try_borrow()` / `try_borrow_mut()` を使うとpanicを避けられます。借用中なら `Err(BorrowError)` / `Err(BorrowMutError)` が返ります。",
+          "heading": "panicを避けたいときは try_borrow_mut",
+          "type": "section"
+        },
+        {
+          "caption": "C++にはRefCellのような実行時の借用検査がなく、別名参照（aliasing）は自己責任です。",
+          "code": "int main() {\n    int value = 1;\n    int& a = value;\n    int& b = value; // 同じ対象への可変参照が2つあってもコンパイルできる\n    a += 1;\n    b += 10;        // 検査なし。競合は利用者の責任\n    return value;   // 12\n}",
+          "language": "cpp",
+          "title": "C++：実行時検査はない",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust (RefCell)",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "借用ルールの検査",
+              "left": "実行時。違反するとpanic",
+              "right": "なし（未定義動作になりうる）"
+            },
+            {
+              "label": "失敗を値で受ける",
+              "left": "try_borrow_mut() → Result",
+              "right": "対応なし"
+            },
+            {
+              "label": "ガードの終了",
+              "left": "drop() / スコープ終了で明示的に管理",
+              "right": "参照の寿命はスコープ任せ"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "「aをもう使っていないから大丈夫」は通用しない。ガードはスコープ終了まで生きる。",
+            "borrow() のガード（不変借用）が生きている間も borrow_mut() はpanicする。",
+            "一時的なガードは文の終わりで解放される。let で束縛したときだけ長生きする。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 2,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "スマートポインタ・内部可変性"
+      }
+    },
+    {
+      "id": "3",
+      "categoryId": "rust",
+      "groupId": "rust-g2",
+      "title": "部分的ムーブ",
+      "summary": "構造体のフィールドを1つムーブしても、他のフィールドはまだ使える。Rustはフィールド単位で状態を追跡する。",
+      "tags": [
+        "所有権",
+        "ムーブ",
+        "コンパイル時"
+      ],
+      "sortOrder": 3,
+      "blocks": [
+        {
+          "body": "Rustは「構造体全体が使えるか」ではなく、フィールド単位でムーブ済みかどうかを追跡しています。`String` のような非 `Copy` 型のフィールドをムーブするとそのフィールドだけが使えなくなり、`u32` のような `Copy` 型のフィールドはそのまま読めます。\n\nただし構造体全体を使う操作（関数へ渡す、`&u` を取るなど）は、ムーブ済みフィールドがある間はできません。ムーブしたフィールドに新しい値を代入すれば、全体が再び使えるようになります。",
+          "heading": "フィールド単位の状態追跡",
+          "type": "section"
+        },
+        {
+          "caption": "nameだけムーブ済み。ageは読めるが、u全体は使えない。",
+          "kind": "partial-move",
+          "type": "diagram"
+        },
+        {
+          "code": "struct User {\n    name: String,\n    age: u32,\n}\n\nfn main() {\n    let mut u = User {\n        name: String::from(\"Aki\"),\n        age: 30,\n    };\n\n    let name = u.name; // name だけムーブ\n    println!(\"{} {}\", name, u.age); // Aki 30（age はまだ読める）\n    // println!(\"{}\", u.name); // エラー：ムーブ済み\n\n    u.name = String::from(\"Ren\"); // 代入すれば全体が使えるようになる\n    println!(\"{} {}\", u.name, u.age); // Ren 30\n}",
+          "language": "rust",
+          "title": "部分的ムーブの例",
+          "type": "code"
+        },
+        {
+          "caption": "C++ではムーブ後のオブジェクトも存在し続け、コンパイラは使用を止めてくれません。",
+          "code": "#include <iostream>\n#include <string>\n#include <utility>\n\nstruct User {\n    std::string name;\n    int age;\n};\n\nint main() {\n    User u{\"Aki\", 30};\n    std::string name = std::move(u.name);\n    // u.name は「有効だが未規定の状態」。読むと何が入っているか分からない\n    std::cout << name << \" \" << u.age << \"\\n\"; // Aki 30\n}",
+          "language": "cpp",
+          "title": "C++：メンバーからムーブした後",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "ムーブ後の状態",
+              "left": "フィールド単位でコンパイル時に追跡。使用はエラー",
+              "right": "有効だが未規定の状態。使用できてしまう"
+            },
+            {
+              "label": "他のフィールド",
+              "left": "そのまま使える",
+              "right": "そのまま使える"
+            },
+            {
+              "label": "復旧",
+              "left": "フィールドへ再代入すれば全体が使える",
+              "right": "再代入すれば使える（規約として）"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "Copy型のフィールド（数値・boolなど）はムーブされずコピーされるので、何度でも読める。",
+            "Dropを実装した型のフィールドは部分的ムーブできない（drop時に全体が必要なため）。",
+            "タプルや配列の要素でも部分的ムーブは起きる。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 3,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "所有権・借用・ライフタイム"
+      }
+    },
+    {
+      "id": "4",
+      "categoryId": "rust",
+      "groupId": "rust-g2",
+      "title": "ライフタイム注釈は「関係の宣言」",
+      "summary": "ライフタイムは寿命を延ばすものではなく、「この参照はあの参照と同じ期間まで有効」という関係をコンパイラに伝える宣言。",
+      "tags": [
+        "ライフタイム",
+        "借用",
+        "コンパイル時"
+      ],
+      "sortOrder": 4,
+      "blocks": [
+        {
+          "body": "ライフタイム注釈は値の寿命を延ばしたり縮めたりしません。「戻り値の参照は、引数の参照が生きている期間までしか使えない」という関係を宣言するだけです。実際の寿命は呼び出し側の変数のスコープで決まります。\n\n関数定義の検査は、実行時の分岐とは無関係に行われます。「この呼び出しでは文字列リテラルだから大丈夫」という事情は、定義側の検査には影響しません。定義はあらゆるライフタイムの組み合わせで安全でなければなりません。",
+          "heading": "注釈が伝えるのは関係だけ",
+          "type": "section"
+        },
+        {
+          "caption": "戻り値は x と y の両方が生きている期間（重なり）までしか使えない。",
+          "kind": "lifetime",
+          "type": "diagram"
+        },
+        {
+          "code": "// エラー：y のライフタイムが 'a と結び付いていないため、\n// else 側で y を返す可能性を保証できない\n// fn pick<'a>(x: &'a str, y: &str) -> &'a str {\n//     if x.len() > y.len() { x } else { y }\n// }\n\n// 正しい形：戻り値は x と y の短い方までしか使えない、と宣言する\nfn pick<'a>(x: &'a str, y: &'a str) -> &'a str {\n    if x.len() > y.len() { x } else { y }\n}\n\nfn main() {\n    let a = String::from(\"longer\");\n    let result;\n    {\n        let b = String::from(\"s\");\n        result = pick(&a, &b);\n        println!(\"{}\", result); // longer（b が生きている間だけ使える）\n    }\n    // println!(\"{}\", result); // エラー：b の寿命が尽きている\n}",
+          "language": "rust",
+          "title": "エラーになる例と直し方",
+          "type": "code"
+        },
+        {
+          "code": "#include <string>\n\nconst std::string& pick(const std::string& x, const std::string& y) {\n    return x.size() > y.size() ? x : y;\n}\n\nint main() {\n    const std::string& r = pick(std::string(\"longer\"), std::string(\"s\"));\n    // 一時オブジェクトは文の終わりで破棄されるので r はダングリング参照\n    // 使うと未定義動作。コンパイラは止めてくれない\n    return 0;\n}",
+          "language": "cpp",
+          "title": "C++：ダングリング参照がコンパイルできる",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "参照の寿命検査",
+              "left": "ライフタイムでコンパイル時に検査",
+              "right": "なし。ダングリングは未定義動作"
+            },
+            {
+              "label": "注釈の意味",
+              "left": "参照同士の関係の宣言（寿命は変えない）",
+              "right": "対応する仕組みなし"
+            },
+            {
+              "label": "省略できる場面",
+              "left": "ライフタイム省略規則で多くは自動推論",
+              "right": "—"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "'static を付ければ長生きするわけではない。実際に 'static な値（文字列リテラル等）でなければ満たせない。",
+            "引数が1つだけの参照なら省略規則で戻り値と結び付く。引数が複数あると明示が必要になりやすい。",
+            "エラーが出たら「どの参照とどの参照の関係を宣言すべきか」を考える。寿命を延ばそうとしない。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 4,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "所有権・借用・ライフタイム"
+      }
+    },
+    {
+      "id": "5",
+      "categoryId": "rust",
+      "groupId": "rust-g2",
+      "title": "クロージャの借用とNLL",
+      "summary": "クロージャが捕捉した変数の借用は、クロージャを最後に使った時点で終わる（NLL）。RefCellのガードとは終わり方が違う。",
+      "tags": [
+        "クロージャ",
+        "借用",
+        "NLL",
+        "コンパイル時"
+      ],
+      "sortOrder": 5,
+      "blocks": [
+        {
+          "body": "クロージャは、使っている変数を必要な方法でキャプチャします。`v.push(4)` をするクロージャは `v` を可変借用します。しかしその借用は、クロージャを最後に呼び出した時点で終わったものとして扱われます。これがNLL（非字句的ライフタイム：借用の終了をスコープではなく実際の使用位置で決める仕組み）です。\n\n`RefCell` のガードとの違いは副作用の有無です。ガードは `drop` 時に借用フラグを戻す必要があるためスコープ終了まで生きますが、クロージャ自体にはそうした `drop` 時の副作用がないため、最後の使用をもって借用を終えられます。",
+          "heading": "借用は最後の使用で終わる",
+          "type": "section"
+        },
+        {
+          "caption": "クロージャの借用は最後の呼び出しで終了。ガードはスコープ終了まで継続する。",
+          "kind": "nll",
+          "type": "diagram"
+        },
+        {
+          "caption": "println! の後で f() を呼ぶと、可変借用と不変借用が重なってコンパイルエラーになります。",
+          "code": "fn main() {\n    let mut v = vec![1, 2, 3];\n    let mut f = || v.push(4); // v を可変借用してキャプチャ\n\n    f(); // 最後の使用。ここで借用が終わる\n\n    println!(\"{:?}\", v); // [1, 2, 3, 4]（不変借用できる）\n    // f(); // これを書くと借用が延びて println! がエラーになる\n}",
+          "language": "rust",
+          "title": "コンパイルできる例",
+          "type": "code"
+        },
+        {
+          "caption": "C++では借用の重なり自体が問題にならない代わりに、参照先が消えた後の呼び出しは未定義動作です。",
+          "code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::vector<int> v{1, 2, 3};\n    auto f = [&] { v.push_back(4); }; // 参照キャプチャ\n\n    f();\n    std::cout << v.size() << \"\\n\"; // 4\n    f(); // 後から呼んでも問題ない（借用検査がない）\n    std::cout << v.size() << \"\\n\"; // 5\n}",
+          "language": "cpp",
+          "title": "C++：ラムダの参照キャプチャ",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "キャプチャ",
+              "left": "使用方法から自動推論（借用 or ムーブ）",
+              "right": "[&] / [=] / 個別指定で明示"
+            },
+            {
+              "label": "借用の終了",
+              "left": "最後の使用で終わる（NLL）",
+              "right": "概念なし。参照先の寿命は自己責任"
+            },
+            {
+              "label": "moveキャプチャ",
+              "left": "move キーワードで所有権を移す",
+              "right": "初期化キャプチャでムーブ"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "クロージャを後で使う予定があると借用がそこまで延びる。使わないなら早めに使い切る。",
+            "move クロージャは所有権を奪うので、元の変数は使えなくなる。",
+            "Edition 2021以降は、構造体のフィールド単位でキャプチャする（disjoint capture）。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 5,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "所有権・借用・ライフタイム"
+      }
+    },
+    {
+      "id": "6",
+      "categoryId": "rust",
+      "groupId": "rust-g5",
+      "title": "SendとSync",
+      "summary": "Sendは「所有権を別スレッドへ移せる」、Syncは「参照を複数スレッドで共有できる」。丸ごと渡す安全性と、みんなで触る安全性は別問題。",
+      "tags": [
+        "並行処理",
+        "スレッド",
+        "コンパイル時"
+      ],
+      "sortOrder": 6,
+      "blocks": [
+        {
+          "heading": "2つの定義",
+          "items": [
+            "`Send`：値の所有権を別スレッドへ移しても安全。",
+            "`Sync`：参照 `&T` を複数スレッドで共有しても安全（正確には `&T` が `Send` であること）。",
+            "どちらもマーカートレイトで、多くの型では構成要素から自動的に決まる。"
+          ],
+          "type": "points"
+        },
+        {
+          "caption": "代表的な型の Send / Sync マトリクス。Cell・RefCellは「渡すのは安全、共有は危険」。",
+          "kind": "send-sync",
+          "type": "diagram"
+        },
+        {
+          "body": "`Cell<i32>` は `&Cell` という共有参照経由で中身を変更できます。複数スレッドが同時に `&Cell` を持つと、同期なしに読み書きが競合する（データ競合）ため `Sync` ではありません。一方、所有権ごと別スレッドへ移す分には、同時に触る者がいないので `Send` です。\n\n`Rc` は参照カウントがアトミックでないため、移すことも共有することもできません。スレッド間では、カウントをアトミックに更新する `Arc` を使います。`Mutex<T>` はロックで排他制御するため、共有しても安全です。",
+          "heading": "なぜCellはSyncでないのか",
+          "type": "section"
+        },
+        {
+          "code": "use std::cell::Cell;\nuse std::rc::Rc;\nuse std::sync::{Arc, Mutex};\nuse std::thread;\n\nfn main() {\n    // Arc<Mutex<T>> はスレッド間で共有できる\n    let counter = Arc::new(Mutex::new(0));\n    let c = Arc::clone(&counter);\n    let handle = thread::spawn(move || {\n        *c.lock().unwrap() += 1;\n    });\n    handle.join().unwrap();\n    println!(\"{}\", counter.lock().unwrap()); // 1\n\n    // Cell は所有権ごと移すなら OK（Send）\n    let cell = Cell::new(42);\n    thread::spawn(move || println!(\"{}\", cell.get())).join().unwrap();\n\n    // Rc はスレッドへ渡せない（Send でない）のでコンパイルエラー\n    // let rc = Rc::new(1);\n    // thread::spawn(move || println!(\"{}\", rc));\n}",
+          "language": "rust",
+          "title": "スレッドへ渡せるもの・渡せないもの",
+          "type": "code"
+        },
+        {
+          "caption": "C++にはSend/Syncに相当する型レベルの区別が標準ではなく、スレッド安全性はドキュメントと利用者の責任です。",
+          "code": "#include <thread>\n\nint main() {\n    int value = 0;\n    // 同じ変数を2スレッドから同期なしに書くデータ競合。\n    // コンパイルは通ってしまい、未定義動作になる\n    std::thread t1([&] { value += 1; });\n    std::thread t2([&] { value += 1; });\n    t1.join();\n    t2.join();\n    return value;\n}",
+          "language": "cpp",
+          "title": "C++：型では止められない",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "スレッド安全性の表現",
+              "left": "Send / Sync トレイトで型に刻まれる",
+              "right": "ドキュメント上の約束"
+            },
+            {
+              "label": "共有所有（複数スレッド）",
+              "left": "Arc<T>",
+              "right": "shared_ptr<T>（カウントはアトミック）"
+            },
+            {
+              "label": "排他制御",
+              "left": "Mutex<T>（中身へのアクセスが型で縛られる）",
+              "right": "mutex + lock_guard（対応付けは規約）"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "Arc<RefCell<T>> はSyncでない。Arcで包んでも中身の競合は防げない。Arc<Mutex<T>> にする。",
+            "MutexGuard は Send ではない（標準ライブラリ）。ロックしたまま別スレッドへ渡せない。",
+            "生ポインタは Send でも Sync でもない。unsafe impl で主張する場合は自分で安全性を保証する。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 6,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "並行処理"
+      }
+    },
+    {
+      "id": "7",
+      "categoryId": "rust",
+      "groupId": "rust-g5",
+      "title": "Mutexの再帰ロックとデッドロック",
+      "summary": "標準のMutexは再帰ロックに対応していない。同じスレッドで2回目の lock() をするとpanicではなく永遠に止まる。",
+      "tags": [
+        "並行処理",
+        "Mutex",
+        "実行時"
+      ],
+      "sortOrder": 7,
+      "blocks": [
+        {
+          "body": "`lock()` で得たガード（`MutexGuard`）を持ったまま、同じスレッドで再度 `lock()` すると、自分が解放するのを自分で待ち続ける形になり、デッドロックします。panicにはならず、ただ止まります。\n\npanicになるのは別の場面です。ロック保持中にスレッドがpanicするとMutexは「毒入り（poisoned）」状態になり、次に `lock()` すると `Err` が返ります。それを `unwrap()` するとpanicします。",
+          "heading": "自分が解放するのを自分で待つ",
+          "type": "section"
+        },
+        {
+          "caption": "ガード保持中の再ロックは、自分自身への待ちでデッドロックする。",
+          "kind": "mutex",
+          "type": "diagram"
+        },
+        {
+          "caption": "ロック中に別の関数を呼ぶときは、その関数が同じMutexをロックしないか注意が必要です。",
+          "code": "use std::sync::Mutex;\n\nfn main() {\n    let m = Mutex::new(0);\n\n    {\n        let mut guard = m.lock().unwrap();\n        *guard += 1;\n    } // ガードのスコープを短くして、ここで解放する\n\n    // 解放後なら再度 lock できる\n    let mut guard = m.lock().unwrap();\n    *guard += 1;\n    println!(\"{}\", guard); // 2\n\n    // 注意：ガードを持ったまま m.lock() するとデッドロック（止まる）\n    // let _again = m.lock().unwrap();\n}",
+          "language": "rust",
+          "title": "デッドロックする例と対策",
+          "type": "code"
+        },
+        {
+          "caption": "Rustの標準ライブラリには再帰Mutexがありません。再帰が必要なら設計を見直すか、外部クレートを使います。",
+          "code": "#include <mutex>\n\nint main() {\n    std::recursive_mutex m;\n    m.lock();\n    m.lock(); // 同じスレッドなら再ロックできる\n    m.unlock();\n    m.unlock();\n    // std::mutex で同じことをすると未定義動作\n    return 0;\n}",
+          "language": "cpp",
+          "title": "C++：recursive_mutex が別にある",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "再ロック",
+              "left": "デッドロック（止まる）",
+              "right": "std::mutex は未定義動作。recursive_mutex は可能"
+            },
+            {
+              "label": "ロック中のpanic/例外",
+              "left": "poisoned になり lock() が Err を返す",
+              "right": "lock_guard のデストラクタで解放される"
+            },
+            {
+              "label": "データとの対応",
+              "left": "Mutex<T> がデータを内包し、ガード経由でのみ触れる",
+              "right": "mutexとデータは別々。対応は規約"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "デッドロックはpanicではないので、エラーメッセージなしに止まる。まずガードの生存範囲を疑う。",
+            "複数のMutexをロックする場合は、順序を全スレッドで統一しないと循環待ちになる。",
+            "lock().unwrap() のpanicは poisoned が原因のことが多い。根本原因は先にpanicしたスレッド側。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 7,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "並行処理"
+      }
+    },
+    {
+      "id": "8",
+      "categoryId": "rust",
+      "groupId": "rust-g6",
+      "title": "?演算子とpanicの違い",
+      "summary": "?は失敗を呼び出し元へ伝える通常の制御フロー、unwrap()は失敗したらpanic。C++の例外に近いのはunwrap()のほう。",
+      "tags": [
+        "エラー処理",
+        "Result",
+        "実行時"
+      ],
+      "sortOrder": 8,
+      "blocks": [
+        {
+          "body": "`Result` に対する `?` は、成功（`Ok`）なら中身を取り出し、失敗（`Err`）ならエラーを持って関数から早期リターンします。エラー型が戻り値の型と違う場合は、`From` トレイトによる変換が自動で行われます。`Option` に対しても使え、`None` なら早期リターンします。\n\n一方 `unwrap()` / `expect()` は、失敗したらその場でpanicします。回復可能な失敗には `?`、プログラムの前提が崩れた場合（バグ）にだけ `unwrap()` を使うのが基本です。",
+          "heading": "?は早期リターンの短縮形",
+          "type": "section"
+        },
+        {
+          "caption": "? のフロー：Okなら値を取り出して継続、Errなら変換して早期リターン。",
+          "kind": "question",
+          "type": "diagram"
+        },
+        {
+          "caption": "parse の失敗は Result という通常の戻り値で表されます。panicになるのは unwrap() を使った場合です。",
+          "code": "use std::error::Error;\n\nfn main() -> Result<(), Box<dyn Error>> {\n    let n: i32 = \"42\".parse()?;\n    println!(\"{}\", n + 1); // 43\n\n    let m: i32 = \"x\".parse()?; // Err なのでここで早期リターン\n    println!(\"{}\", m + 1); // 到達しない\n\n    Ok(())\n}\n// 標準エラー出力: Error: ParseIntError { kind: InvalidDigit }\n// 終了コード 1。panic はしていない",
+          "language": "rust",
+          "title": "mainがResultを返す例",
+          "type": "code"
+        },
+        {
+          "code": "#include <iostream>\n#include <string>\n\nint main() {\n    try {\n        int n = std::stoi(\"42\");\n        std::cout << n + 1 << \"\\n\"; // 43\n        int m = std::stoi(\"x\");     // std::invalid_argument を投げる\n        std::cout << m + 1 << \"\\n\";\n    } catch (const std::exception& e) {\n        std::cerr << \"Error: \" << e.what() << \"\\n\";\n        return 1;\n    }\n    return 0;\n}",
+          "language": "cpp",
+          "title": "C++：std::stoi は例外を投げる",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "失敗の伝え方",
+              "left": "Result<T, E> を戻り値で返す。? で伝播",
+              "right": "例外を投げる。try/catch で受ける"
+            },
+            {
+              "label": "変換",
+              "left": "? が From でエラー型を自動変換",
+              "right": "catch の型で振り分け"
+            },
+            {
+              "label": "異常終了",
+              "left": "unwrap() / expect() でpanic",
+              "right": "未捕捉例外で std::terminate"
+            },
+            {
+              "label": "見落とし防止",
+              "left": "Resultを無視すると警告が出る",
+              "right": "例外は宣言なしに飛びうる"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "? は Result / Option を返す関数の中でしか使えない。main でも戻り値を Result にすれば使える。",
+            "エラー型の変換には From 実装が必要。Box<dyn Error> は多くのエラーを吸収できる。",
+            "「とりあえず unwrap()」はpanicの温床。失敗がありうる場所では ? か match で処理する。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 8,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "エラー処理"
+      }
+    },
+    {
+      "id": "9",
+      "categoryId": "rust",
+      "groupId": "rust-g1",
+      "title": "シャドーイングとmut",
+      "summary": "let で同名の変数を再宣言するのは再代入ではなく新しい変数の作成。型も変えられる。同じ変数を書き換えるのが mut。",
+      "tags": [
+        "基本編",
+        "文法"
+      ],
+      "sortOrder": 9,
+      "blocks": [
+        {
+          "heading": "2つの仕組みの違い",
+          "items": [
+            "`let x = ...; let x = ...;` は**シャドーイング**。同名の新しい変数が作られ、古い変数は名前で参照できなくなる。",
+            "`let mut x = ...; x = ...;` は**再代入**。同じ変数の中身を書き換えるので、型は変えられない。",
+            "シャドーイングでは型を変えられる。`let x = \"42\";` の後に `let x: i32 = x.parse().unwrap();` と書ける。",
+            "変換の途中結果にいちいち別名を付けなくてよいのが利点。`let spaces = \"   \"; let spaces = spaces.len();` のような書き方が定番。"
+          ],
+          "type": "points"
+        },
+        {
+          "caption": "シャドーイングは同名の新しい変数を作る。mut の再代入とは別物。",
+          "kind": "shadowing",
+          "type": "diagram"
+        },
+        {
+          "code": "fn main() {\n    let x = 5;\n    let x = x + 1; // 新しい x（6）。右辺の x は古い方\n    let x = x * 2; // さらに新しい x（12）\n    println!(\"{}\", x); // 12\n\n    // 型も変えられる\n    let s = \"42\";\n    let s: i32 = s.parse().unwrap();\n    println!(\"{}\", s + 1); // 43\n\n    // mut は同じ変数の書き換え。型は固定\n    let mut count = 0;\n    count += 1;\n    println!(\"{}\", count); // 1\n    // count = \"one\"; // エラー：型が違う\n}",
+          "language": "rust",
+          "title": "シャドーイングで12になる",
+          "type": "code"
+        },
+        {
+          "caption": "C++でシャドーイングできるのは内側のスコープだけ。同じスコープで型を変えて作り直す書き方はできません。",
+          "code": "#include <iostream>\n\nint main() {\n    int x = 5;\n    // int x = x + 1; // エラー：同じスコープで再宣言できない\n    x = x + 1;        // 再代入する（mut 相当がデフォルト）\n    {\n        int x = 100;  // 内側のスコープなら同名で隠せる\n        std::cout << x << \"\\n\"; // 100\n    }\n    std::cout << x << \"\\n\"; // 6\n}",
+          "language": "cpp",
+          "title": "C++：同スコープでの再宣言はできない",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "デフォルト",
+              "left": "不変。再代入には mut が必要",
+              "right": "可変。再代入が普通"
+            },
+            {
+              "label": "同名の再宣言",
+              "left": "シャドーイングとして可能。型も変えられる",
+              "right": "同スコープでは不可。内側スコープのみ"
+            },
+            {
+              "label": "変換の書き方",
+              "left": "let x = x.len(); のように同名で受け直す",
+              "right": "別名を付けるか、型変換して再代入"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "シャドーイングしても古い値がその場で drop されるわけではない。所有していた値はスコープ終了時に drop される（名前で触れないだけ）。",
+            "mut を付け忘れて再代入するとコンパイルエラー。逆に、書き換えない変数に mut を付けると警告が出る。",
+            "シャドーイングした後の変数は不変に戻る。書き換えたいなら let mut で宣言し直す。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 9,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "基本文法・文字列"
+      }
+    },
+    {
+      "id": "10",
+      "categoryId": "rust",
+      "groupId": "rust-g1",
+      "title": "文字列はUTF-8バイト列",
+      "summary": "\"あいう\".len() は文字数の3ではなくバイト数の9。文字数がほしいときは chars().count()。スライスはバイト位置指定で、文字境界を外すとpanic。",
+      "tags": [
+        "基本編",
+        "標準機能",
+        "復習候補"
+      ],
+      "sortOrder": 10,
+      "blocks": [
+        {
+          "body": "Rustの文字列（`str` / `String`）はUTF-8でエンコードされたバイト列です。`len()` が返すのはバイト数で、日本語のひらがなは1文字3バイトなので `\"あいう\".len()` は9になります。\n\n文字の個数がほしいときは `chars().count()` で3が得られます。ただし `chars()` が数えるのはUnicodeスカラ値の個数で、絵文字の合成や結合文字を含む「見た目の1文字」（書記素クラスタ）とは一致しないことがあります。書記素単位で数えたい場合は `unicode-segmentation` クレートを使います。",
+          "heading": "len() はバイト数を返す",
+          "type": "section"
+        },
+        {
+          "caption": "「あいう」は3文字・9バイト。スライスできるのは文字境界（0, 3, 6, 9）だけ。",
+          "kind": "utf8",
+          "type": "diagram"
+        },
+        {
+          "code": "fn main() {\n    let s = \"あいう\";\n    println!(\"{}\", s.len());           // 9（バイト数）\n    println!(\"{}\", s.chars().count()); // 3（文字数）\n\n    // スライスはバイト位置で指定する\n    println!(\"{}\", &s[0..3]); // あ\n    println!(\"{}\", &s[3..]);  // いう\n    // println!(\"{}\", &s[0..1]); // panic：文字の途中では切れない\n\n    // 1文字ずつ回すなら chars()\n    for c in s.chars() {\n        print!(\"{} \", c); // あ い う\n    }\n    println!();\n\n    // バイト列として見たいときは bytes()\n    println!(\"{:?}\", s.as_bytes()); // [227, 129, 130, 227, 129, 132, 227, 129, 134]\n}",
+          "language": "rust",
+          "title": "バイト数・文字数・スライス",
+          "type": "code"
+        },
+        {
+          "caption": "C++の std::string も中身はバイト列で、size() はバイト数。ただし文字境界の検査はなく、途中で切ってもエラーになりません。",
+          "code": "#include <iostream>\n#include <string>\n\nint main() {\n    std::string s = \"あいう\"; // UTF-8で保持される（環境依存の面はある）\n    std::cout << s.size() << \"\\n\";   // 9（バイト数）\n    std::cout << s.substr(0, 3) << \"\\n\"; // あ\n    // s[0] は 'あ' ではなく先頭の1バイト\n    std::cout << static_cast<int>(static_cast<unsigned char>(s[0])) << \"\\n\"; // 227\n}",
+          "language": "cpp",
+          "title": "C++：std::string::size() もバイト数",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "文字列の中身",
+              "left": "UTF-8であることが型で保証される",
+              "right": "バイト列。エンコーディングは規約"
+            },
+            {
+              "label": "長さ",
+              "left": "len() はバイト数。chars().count() で文字数",
+              "right": "size() はバイト数。文字数は自前で数える"
+            },
+            {
+              "label": "途中で切る",
+              "left": "文字境界を外すとpanic",
+              "right": "検査なし。壊れた文字列ができうる"
+            },
+            {
+              "label": "インデックスアクセス",
+              "left": "s[0] はコンパイルエラー（曖昧なため禁止）",
+              "right": "s[0] は1バイトを返す"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "s[0] のような整数インデックスはRustでは使えない。「1バイト目か1文字目か」が曖昧なため、chars().nth(0) などと明示する。",
+            "スライスの範囲はバイト位置。日本語を含む文字列を固定位置で切るとpanicしやすい。char_indices() で境界位置を確認する。",
+            "chars().count() は書記素クラスタ数ではない。家族絵文字や結合文字は複数に数えられる。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 10,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "基本文法・文字列"
+      }
+    },
+    {
+      "id": "11",
+      "categoryId": "rust",
+      "groupId": "rust-g4",
+      "title": "Optionを返すgetとHashMapのentry",
+      "summary": "v.get(5) はpanicせず None を返す。v[5] はpanic。HashMapの entry().or_insert() は「無ければ入れて、どちらでも &mut を返す」定番イディオム。",
+      "tags": [
+        "基本編",
+        "標準機能",
+        "復習候補"
+      ],
+      "sortOrder": 11,
+      "blocks": [
+        {
+          "heading": "失敗がありうる操作はOptionで返す",
+          "items": [
+            "`v.get(i)` は `Option<&T>` を返す。範囲外なら `None` で、panicしない。",
+            "`v[i]` は範囲外でpanicする。存在が確実なときだけ使う。",
+            "`HashMap::get(&key)` も `Option<&V>` を返すので、表示すると `Some(2)` のようになる。",
+            "「失敗がありうる」ことを型で表すのがRust流。呼び出し側は `match` や `if let` で両方の場合を書かされる。"
+          ],
+          "type": "points"
+        },
+        {
+          "caption": "get は Some / None の分岐。entry は「ある／ない」どちらの場合も値への &mut を返す。",
+          "kind": "option-entry",
+          "type": "diagram"
+        },
+        {
+          "code": "fn main() {\n    let v = vec![10, 20, 30];\n    println!(\"{:?}\", v.get(1)); // Some(20)\n    println!(\"{:?}\", v.get(5)); // None（panicしない）\n    // println!(\"{}\", v[5]);    // panic：範囲外アクセス\n\n    if let Some(x) = v.get(5) {\n        println!(\"{}\", x);\n    } else {\n        println!(\"範囲外です\");\n    }\n\n    // Option<&i32> から値を取り出すなら copied()\n    let n: Option<i32> = v.get(1).copied();\n    println!(\"{:?}\", n); // Some(20)\n}",
+          "language": "rust",
+          "title": "get とインデックスの違い",
+          "type": "code"
+        },
+        {
+          "body": "`counts.entry(word)` は、そのキーに対する「場所」を表す `Entry` を返します。`or_insert(0)` は、キーが無ければ0を挿入し、あれば既存の値をそのまま使って、どちら場合も値への `&mut` を返します。だから `*... += 1` でその場でカウントアップできます。\n\n`get` で確認してから `insert` する書き方と違い、ハッシュ表の探索が1回で済み、借用チェッカとも相性がよいのが利点です。",
+          "heading": "entry API：探して、無ければ入れる",
+          "type": "section"
+        },
+        {
+          "caption": "or_insert の代わりに or_default()（Default値）や or_insert_with(|| ...)（遅延生成）もあります。",
+          "code": "use std::collections::HashMap;\n\nfn main() {\n    let mut counts = HashMap::new();\n\n    for word in [\"a\", \"b\", \"a\"] {\n        *counts.entry(word).or_insert(0) += 1;\n    }\n\n    // get は Option<&i32> を返すので表示は Some(2)\n    println!(\"{:?}\", counts.get(\"a\")); // Some(2)\n    println!(\"{:?}\", counts.get(\"z\")); // None\n\n    // 無いキーをデフォルト値で読みたいとき\n    println!(\"{}\", counts.get(\"z\").copied().unwrap_or(0)); // 0\n}",
+          "language": "rust",
+          "title": "単語カウントの定番イディオム",
+          "type": "code"
+        },
+        {
+          "caption": "C++の map::operator[] は「無ければ作る」ので entry+or_insert に近いですが、読み取りだけのつもりでも要素が増える落とし穴があります。",
+          "code": "#include <iostream>\n#include <map>\n#include <string>\n#include <vector>\n\nint main() {\n    std::vector<int> v{10, 20, 30};\n    // v[5] は未定義動作。v.at(5) は std::out_of_range を投げる\n    std::cout << v.at(1) << \"\\n\"; // 20\n\n    std::map<std::string, int> counts;\n    for (const char* w : {\"a\", \"b\", \"a\"}) {\n        counts[w] += 1; // 無ければデフォルト値0で挿入される\n    }\n    std::cout << counts[\"a\"] << \"\\n\"; // 2\n    // ただし counts[\"z\"] と読むだけでも要素が作られてしまう\n}",
+          "language": "cpp",
+          "title": "C++：at は例外、[] は挿入もする",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "範囲外アクセス",
+              "left": "get() は None、[] はpanic",
+              "right": "at() は例外、[] は未定義動作"
+            },
+            {
+              "label": "キーが無い場合",
+              "left": "get() は None。entry() で挿入と一体化",
+              "right": "find() は end()。[] は勝手に挿入"
+            },
+            {
+              "label": "失敗の表し方",
+              "left": "Option<T> という型で強制的に処理させる",
+              "right": "例外・イテレータ・未定義動作が混在"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "get が返すのは Option<&T>（参照）。値がほしいときは copied() / cloned() や unwrap_or を使う。",
+            "counts[\"a\"] のインデックスアクセスは、キーが無いとpanicする。確実に存在するときだけ使う。",
+            "or_insert(高コストな生成) は、キーがあっても引数が評価される。遅延したいときは or_insert_with を使う。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 11,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "標準ライブラリ"
+      }
+    },
+    {
+      "id": "12",
+      "categoryId": "rust",
+      "groupId": "rust-g1",
+      "title": "matchの網羅性",
+      "summary": "matchは全パターンを網羅しないとコンパイルエラー。enumにバリアントを追加したとき、対応漏れをコンパイラが教えてくれる。",
+      "tags": [
+        "基本編",
+        "文法"
+      ],
+      "sortOrder": 12,
+      "blocks": [
+        {
+          "body": "`match` は、値が取りうるすべてのパターンをカバーしていないとコンパイルエラーになります。enumなら全バリアント、数値なら範囲や `_`（ワイルドカード）で残りをまとめる必要があります。\n\nこの厳しさが利点で、後からenumにバリアントを追加すると、対応していない `match` がすべてコンパイルエラーとして浮かび上がります。「新しい状態への対応漏れ」を実行前に検出できるわけです。逆に `_ => {}` でまとめてしまうと、その検出が効かなくなるので、enumではなるべく全バリアントを明示するのが定石です。",
+          "heading": "すべての場合を書かされる",
+          "type": "section"
+        },
+        {
+          "caption": "全バリアントを書くか、_ で残りをまとめるか。どちらか必須。",
+          "kind": "match",
+          "type": "diagram"
+        },
+        {
+          "caption": "matchは式なので、値を返せます。各アームの型は揃える必要があります。",
+          "code": "enum Direction {\n    North,\n    South,\n    East,\n    West,\n}\n\nfn label(d: Direction) -> &'static str {\n    match d {\n        Direction::North => \"北\",\n        Direction::South => \"南\",\n        Direction::East => \"東\",\n        Direction::West => \"西\",\n        // South を書き忘れるとコンパイルエラー：\n        // patterns `Direction::South` not covered\n    }\n}\n\nfn main() {\n    println!(\"{}\", label(Direction::East)); // 東\n\n    // 残りをまとめるなら _ を使う\n    let n = 3;\n    let s = match n {\n        0 => \"ゼロ\",\n        1 => \"ひとつ\",\n        _ => \"たくさん\",\n    };\n    println!(\"{}\", s); // たくさん\n\n    // 1つのパターンだけ見たいときは if let\n    let opt = Some(42);\n    if let Some(x) = opt {\n        println!(\"{}\", x); // 42\n    }\n}",
+          "language": "rust",
+          "title": "網羅していないとエラーになる",
+          "type": "code"
+        },
+        {
+          "caption": "C++の switch は case の書き忘れを言語としては止められず、fallthrough（break忘れ）も起きます。",
+          "code": "#include <iostream>\n\nenum class Direction { North, South, East, West };\n\nconst char* label(Direction d) {\n    switch (d) {\n        case Direction::North: return \"北\";\n        case Direction::East:  return \"東\";\n        case Direction::West:  return \"西\";\n        // South を書き忘れてもコンパイルできる（警告が出る場合もある）\n    }\n    return \"?\"; // ここに到達する可能性を自分で処理する\n}\n\nint main() {\n    std::cout << label(Direction::South) << \"\\n\"; // ?\n}",
+          "language": "cpp",
+          "title": "C++：switchは網羅性が保証されない",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust (match)",
+          "rightLabel": "C++ (switch)",
+          "rows": [
+            {
+              "label": "網羅性",
+              "left": "コンパイル時に強制される",
+              "right": "強制されない（警告任せ）"
+            },
+            {
+              "label": "fallthrough",
+              "left": "ない。各アームは独立",
+              "right": "break を忘れると次へ落ちる"
+            },
+            {
+              "label": "パターン",
+              "left": "enum・タプル・構造体・範囲・ガードなど多彩",
+              "right": "整数・enumの定数のみ"
+            },
+            {
+              "label": "値を返す",
+              "left": "式として値を返せる",
+              "right": "文なので return 等で受ける"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "_ でまとめた match は、バリアント追加時の対応漏れ検出が効かない。enumでは明示的に書くのが無難。",
+            "ガード（if 条件付きアーム）は網羅性の計算に入らない。ガード付きだけでは「カバーした」ことにならない。",
+            "Option や Result の match で片方を忘れるとエラーになる。これも網羅性のおかげ。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 12,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "基本文法・文字列"
+      }
+    },
+    {
+      "id": "13",
+      "categoryId": "rust",
+      "groupId": "rust-g4",
+      "title": "イテレータの遅延評価",
+      "summary": "map などのアダプタを付けただけでは何も実行されない。collect() や for などの消費者が要素を引っ張ったときに初めて動く。",
+      "tags": [
+        "基本編",
+        "標準機能"
+      ],
+      "sortOrder": 13,
+      "blocks": [
+        {
+          "body": "`map`、`filter`、`take` などのイテレータアダプタは、変換の設計図を組み立てるだけで、要素の処理は実行しません。実際にクロージャが呼ばれるのは、`collect()`、`sum()`、`count()`、`for` ループといった**消費者**が要素を1つずつ引っ張ったときです。これを遅延評価と呼びます。\n\nおかげで、途中で打ち切る `take(3)` や `find` は必要な分だけ処理しますし、アダプタを何段重ねても中間コレクションは作られません。C++の ranges（views）も同じく遅延評価です。",
+          "heading": "アダプタは「設計図」、消費者が駆動する",
+          "type": "section"
+        },
+        {
+          "caption": "collect() が要素を引っ張るたびに、map のクロージャが1回ずつ実行される。",
+          "kind": "iterator",
+          "type": "diagram"
+        },
+        {
+          "code": "fn main() {\n    let v = vec![1, 2, 3];\n\n    let iter = v.iter().map(|x| {\n        println!(\"map: {}\", x);\n        x * 2\n    });\n    println!(\"before\"); // map はまだ1回も実行されていない\n\n    let doubled: Vec<i32> = iter.collect(); // ここで初めて動く\n    println!(\"after: {:?}\", doubled);\n}\n// 出力:\n// before\n// map: 1\n// map: 2\n// map: 3\n// after: [2, 4, 6]",
+          "language": "rust",
+          "title": "before が先に表示される理由",
+          "type": "code"
+        },
+        {
+          "code": "fn main() {\n    // 無限イテレータでも take で打ち切れる\n    let first_five: Vec<i32> = (1..).map(|x| x * x).take(5).collect();\n    println!(\"{:?}\", first_five); // [1, 4, 9, 16, 25]\n\n    // filter + sum も消費されるまで動かない\n    let total: i32 = (1..=10).filter(|x| x % 2 == 0).sum();\n    println!(\"{}\", total); // 30\n}",
+          "language": "rust",
+          "title": "必要な分だけ処理する例",
+          "type": "code"
+        },
+        {
+          "caption": "C++20の ranges views も遅延評価で、Rustのイテレータアダプタと発想が同じです。",
+          "code": "#include <iostream>\n#include <ranges>\n#include <vector>\n\nint main() {\n    std::vector<int> v{1, 2, 3};\n    auto view = v | std::views::transform([](int x) {\n        std::cout << \"map: \" << x << \"\\n\";\n        return x * 2;\n    });\n    std::cout << \"before\\n\"; // transform はまだ実行されていない\n    for (int x : view) {      // ここで初めて動く\n        std::cout << x << \"\\n\";\n    }\n}",
+          "language": "cpp",
+          "title": "C++：ranges の views も遅延評価",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "遅延評価",
+              "left": "イテレータアダプタ全般",
+              "right": "ranges の views（C++20〜）"
+            },
+            {
+              "label": "駆動する側",
+              "left": "collect / sum / for などの消費者",
+              "right": "範囲for・アルゴリズム・to<container>（C++23）"
+            },
+            {
+              "label": "中間コレクション",
+              "left": "作られない",
+              "right": "views では作られない"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "アダプタを付けただけで消費しないと何も起きない。未使用のイテレータには警告が出る。",
+            "collect() の戻り値の型は推論できないことがある。let v: Vec<_> = ... のように型注釈を付ける。",
+            "iter() は参照、into_iter() は所有権を消費する。ムーブしたいときは into_iter() を使う。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 13,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "標準ライブラリ"
+      }
+    },
+    {
+      "id": "14",
+      "categoryId": "rust",
+      "groupId": "rust-g4",
+      "title": "deriveで自動生成される実装",
+      "summary": "#[derive(Debug, Clone, PartialEq)] と書くと、表示・複製・等値比較の実装が自動生成される。clone() は参照を取るので元の値はムーブされない。",
+      "tags": [
+        "基本編",
+        "文法",
+        "トレイト"
+      ],
+      "sortOrder": 14,
+      "blocks": [
+        {
+          "body": "`#[derive(...)]` は、構造体やenumのフィールド構成から定型的なトレイト実装を自動生成する仕組みです。よく使うのは `Debug`（`{:?}` で表示）、`Clone`（`clone()` で明示的コピー）、`PartialEq`（`==` 比較）、`Copy`、`Default`（デフォルト値）、`Hash`、`PartialOrd` / `Ord` などです。\n\n生成される実装は「全フィールドに同じ操作をして組み合わせる」もので、フィールドの型がそのトレイトを実装していないとderiveできません。`clone()` は `&self` を取るので、呼んでも元の値はムーブされません。",
+          "heading": "定型的なトレイト実装をコンパイラに任せる",
+          "type": "section"
+        },
+        {
+          "caption": "derive はフィールド構成から定型実装を生成する。手書きの impl と等価。",
+          "kind": "derive",
+          "type": "diagram"
+        },
+        {
+          "caption": "Debug が無いと {:?} で表示できず、PartialEq が無いと == で比較できません。",
+          "code": "#[derive(Debug, Clone, PartialEq)]\nstruct Point {\n    x: i32,\n    y: i32,\n}\n\nfn main() {\n    let a = Point { x: 1, y: 2 };\n    let b = a.clone(); // &self を取るので a はムーブされない\n\n    println!(\"{} {:?}\", a == b, a); // true Point { x: 1, y: 2 }\n    println!(\"{:?}\", b);            // Point { x: 1, y: 2 }\n}",
+          "language": "rust",
+          "title": "Debug・Clone・PartialEq",
+          "type": "code"
+        },
+        {
+          "heading": "よく使うderive",
+          "items": [
+            "`Debug`：`{:?}` / `{:#?}` でのデバッグ表示。ほぼ全ての型に付けておくと便利。",
+            "`Clone`：`clone()` による明示的な複製。`Copy` は暗黙コピーで、`Clone` の実装が前提（deriveでは両方書く）。",
+            "`PartialEq` / `Eq`：`==` 比較。`Eq` は「a == a が常に成り立つ」型用で、浮動小数点を含むと付けられない。",
+            "`Default`：`Point::default()` で全フィールドのデフォルト値から作る。`..Default::default()` の構文でも使う。",
+            "`Hash`：`HashMap` のキーにする。`PartialEq` とセットで付けるのが普通。"
+          ],
+          "type": "points"
+        },
+        {
+          "caption": "C++ではコピーが暗黙なのに対し、Rustの複製は clone() と明示します。Debug相当の自動表示もC++にはありません。",
+          "code": "#include <iostream>\n\nstruct Point {\n    int x;\n    int y;\n    bool operator==(const Point&) const = default; // C++20\n};\n\nint main() {\n    Point a{1, 2};\n    Point b = a; // コピーは暗黙に行われる（clone の明示は不要）\n    std::cout << std::boolalpha << (a == b) << \"\\n\"; // true\n    // 表示用の演算子は自前で書く必要がある\n}",
+          "language": "cpp",
+          "title": "C++：コピーは暗黙、比較は default 指定",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "複製",
+              "left": "clone() と明示。Copy型だけ暗黙コピー",
+              "right": "コピーコンストラクタが暗黙に呼ばれる"
+            },
+            {
+              "label": "等値比較",
+              "left": "#[derive(PartialEq)]",
+              "right": "operator== = default（C++20）"
+            },
+            {
+              "label": "デバッグ表示",
+              "left": "#[derive(Debug)] で {:?} 表示",
+              "right": "対応なし。出力演算子を手書き"
+            },
+            {
+              "label": "前提条件",
+              "left": "全フィールドがそのトレイトを実装していること",
+              "right": "メンバーが比較可能であること"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "deriveできるのは定型パターンだけ。独自の比較や表示がほしいときは impl を手書きする。",
+            "Copy を付けられるのは全フィールドが Copy のときだけ。String を含む構造体には付けられない。",
+            "Debug は開発者向け表示で、ユーザー向けの Display とは別物。Display はderiveできない。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 14,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "標準ライブラリ"
+      }
+    },
+    {
+      "id": "15",
+      "categoryId": "rust",
+      "groupId": "rust-g7",
+      "title": "serdeでJSONを扱う",
+      "summary": "JSON対応は標準ライブラリになく、serde + serde_json がデファクトスタンダード。deriveで Serialize / Deserialize を付ける。",
+      "tags": [
+        "基本編",
+        "クレート"
+      ],
+      "sortOrder": 15,
+      "blocks": [
+        {
+          "body": "Rustの標準ライブラリにはJSONの読み書きがありません。デファクトスタンダードは `serde` で、これは「構造体⇔データ形式」の変換の枠組みを提供し、実際の形式（JSON、TOML、YAMLなど）は `serde_json` のような形式別クレートが担当します。\n\n構造体に `#[derive(Serialize, Deserialize)]` を付けると変換コードが自動生成されます。deriveを使うには `Cargo.toml` で `serde` の `derive` フィーチャを有効にする必要があります。",
+          "heading": "serdeは「変換の枠組み」、形式は別クレート",
+          "type": "section"
+        },
+        {
+          "caption": "Serialize で構造体→JSON文字列、Deserialize でJSON文字列→構造体。形式の担当は serde_json。",
+          "kind": "serde",
+          "type": "diagram"
+        },
+        {
+          "caption": "features = [\"derive\"] を忘れると derive マクロが使えません。",
+          "code": "[dependencies]\nserde = { version = \"1\", features = [\"derive\"] }\nserde_json = \"1\"",
+          "language": "toml",
+          "title": "Cargo.toml",
+          "type": "code"
+        },
+        {
+          "caption": "型が合わないJSON（ageが文字列など）では from_str が Err を返します。",
+          "code": "use serde::{Deserialize, Serialize};\n\n#[derive(Debug, Serialize, Deserialize)]\nstruct User {\n    name: String,\n    age: u32,\n}\n\nfn main() -> Result<(), Box<dyn std::error::Error>> {\n    let user = User {\n        name: \"Aki\".to_string(),\n        age: 30,\n    };\n\n    // 構造体 -> JSON文字列\n    let json = serde_json::to_string(&user)?;\n    println!(\"{}\", json); // {\"name\":\"Aki\",\"age\":30}\n\n    // JSON文字列 -> 構造体\n    let parsed: User = serde_json::from_str(&json)?;\n    println!(\"{:?}\", parsed); // User { name: \"Aki\", age: 30 }\n\n    Ok(())\n}",
+          "language": "rust",
+          "title": "構造体とJSONの相互変換",
+          "type": "code"
+        },
+        {
+          "heading": "属性で調整できること",
+          "items": [
+            "`#[serde(rename_all = \"camelCase\")]`：フィールド名をcamelCaseのキーに対応させる。",
+            "`#[serde(default)]`：キーが無いときにデフォルト値で補う。",
+            "`#[serde(skip)]`：そのフィールドを変換対象から外す。",
+            "未知のキーはデフォルトでは無視される。厳しくしたいときは `#[serde(deny_unknown_fields)]`。"
+          ],
+          "type": "points"
+        },
+        {
+          "caption": "C++も標準ライブラリにJSONはなく、nlohmann/json などが定番です。ただし型付き構造体への自動変換はRustのderiveほど標準化されていません。",
+          "code": "#include <iostream>\n#include <nlohmann/json.hpp> // 外部ライブラリ\n\nint main() {\n    nlohmann::json j;\n    j[\"name\"] = \"Aki\";\n    j[\"age\"] = 30;\n    std::cout << j.dump() << \"\\n\"; // {\"age\":30,\"name\":\"Aki\"}\n\n    auto parsed = nlohmann::json::parse(R\"({\"name\":\"Ren\",\"age\":25})\");\n    std::cout << parsed[\"name\"].get<std::string>() << \"\\n\"; // Ren\n}",
+          "language": "cpp",
+          "title": "C++：標準にJSONはなく、ライブラリ任せ",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust (serde)",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "標準ライブラリ",
+              "left": "JSONなし。serde が事実上の標準",
+              "right": "JSONなし。nlohmann/json 等が定番"
+            },
+            {
+              "label": "構造体との対応",
+              "left": "deriveで自動生成。型検査が効く",
+              "right": "マクロや手書きの変換が中心"
+            },
+            {
+              "label": "形式の切り替え",
+              "left": "serde_json / toml 等を差し替えるだけ",
+              "right": "ライブラリごとに書き方が違う"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "serde の derive フィーチャを有効にしないと #[derive(Serialize)] が使えない。",
+            "フィールド名がそのままJSONのキーになる。命名規則が違うAPIでは rename_all が必要。",
+            "型が決まっていないJSONを扱うときは serde_json::Value を使う。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 15,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "クレート・非同期"
+      }
+    },
+    {
+      "id": "16",
+      "categoryId": "rust",
+      "groupId": "rust-g7",
+      "title": "async fnはFutureを返す",
+      "summary": "async fn を呼んでも中身はすぐ実行されず、impl Future<Output = T> が返る。駆動するのは tokio などのランタイムと .await。",
+      "tags": [
+        "基本編",
+        "クレート",
+        "復習候補"
+      ],
+      "sortOrder": 16,
+      "blocks": [
+        {
+          "body": "`async fn answer() -> i32` を呼ぶと、返ってくるのは `i32` ではなく `impl Future<Output = i32>`、つまり「将来42を返す計算」を表す値です。イテレータの遅延評価に似て、Futureは駆動（poll）されるまで何もしません。\n\n駆動の仕組み（非同期ランタイム）は標準ライブラリに含まれず、`tokio` がデファクトスタンダードです。`#[tokio::main]` がランタイムを用意し、`.await` でFutureの完了を待って中身を取り出します。",
+          "heading": "Futureは「将来の計算」の設計図",
+          "type": "section"
+        },
+        {
+          "caption": "async fn の呼び出しはFutureを作るだけ。ランタイムがpollし、.await で結果を受け取る。",
+          "kind": "future",
+          "type": "diagram"
+        },
+        {
+          "caption": "#[tokio::main] には macros、マルチスレッドランタイムには rt-multi-thread フィーチャが必要です。",
+          "code": "[dependencies]\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }",
+          "language": "toml",
+          "title": "Cargo.toml",
+          "type": "code"
+        },
+        {
+          "code": "async fn answer() -> i32 {\n    42\n}\n\n#[tokio::main]\nasync fn main() {\n    // answer() だけでは何も実行されず、Future が返る\n    let future = answer();\n\n    // .await で完了を待ち、中身を取り出す\n    let value = future.await;\n    println!(\"{}\", value); // 42\n}\n\n// ランタイムなしではこう書けない：\n// fn main() {\n//     let value = answer(); // value は i32 ではなく Future\n//     println!(\"{}\", value); // エラー：Future は表示できない\n// }",
+          "language": "rust",
+          "title": "tokioでFutureを駆動する",
+          "type": "code"
+        },
+        {
+          "heading": "押さえるポイント",
+          "items": [
+            "`.await` は `async fn` や `async` ブロックの中でのみ書ける。",
+            "Futureを「並行に」進めたいときは `tokio::spawn` でタスクとしてランタイムに預ける。",
+            "非同期コードの中で長時間のブロッキング処理（重い計算や同期I/O）をすると、ランタイムのスレッドを塞いでしまう。",
+            "標準ライブラリが提供するのは `Future` トレイトと `async`/`.await` の構文まで。実行基盤はクレート任せ。"
+          ],
+          "type": "points"
+        },
+        {
+          "caption": "どちらも「言語は仕組み、ランタイムはライブラリ」という構図ですが、Rustには tokio という事実上の標準があります。",
+          "code": "// C++20のコルーチン（co_await）も、言語が提供するのは\n// 中断・再開の仕組みまで。スケジューラ（実行基盤）は\n// 標準ライブラリになく、ライブラリごとに用意する。\n// Rustで tokio に相当する単一の定番は、C++にはない。",
+          "language": "cpp",
+          "title": "C++：コルーチンも実行基盤はライブラリ任せ",
+          "type": "code"
+        },
+        {
+          "leftLabel": "Rust",
+          "rightLabel": "C++",
+          "rows": [
+            {
+              "label": "非同期関数の戻り値",
+              "left": "impl Future<Output = T>",
+              "right": "コルーチンの戻り値型（自前定義が中心）"
+            },
+            {
+              "label": "ランタイム",
+              "left": "標準になし。tokio がデファクト",
+              "right": "標準になし。定番も分散"
+            },
+            {
+              "label": "待つ構文",
+              "left": "future.await",
+              "right": "co_await future"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "async fn を呼んだだけで処理が始まると思わないこと。Futureを .await も spawn もしないと何も起きない（警告が出る）。",
+            ".await を忘れると型が合わずコンパイルエラーになることが多い。エラーメッセージの Future という語が手がかり。",
+            "tokio のフィーチャ指定を忘れると #[tokio::main] が使えない。macros と rt 系が必要。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 16,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "クレート・非同期"
+      }
+    },
+    {
+      "id": "17",
+      "categoryId": "rust",
+      "groupId": "rust-g7",
+      "title": "anyhowとthiserrorの使い分け",
+      "summary": "アプリケーション側は anyhow でエラーをまとめて受ける。ライブラリ側は thiserror で、利用者が分岐できる独自エラー型を定義する。",
+      "tags": [
+        "基本編",
+        "クレート",
+        "復習候補"
+      ],
+      "sortOrder": 17,
+      "blocks": [
+        {
+          "body": "どちらもエラー処理の定番クレートですが、向いている場面が違います。アプリケーションの `main` のように、最終的に人間へ表示して終わる場所では、種類の違うエラーを `?` でまとめて受けられる `anyhow` が便利です。`.context(\"...\")` で「何をしようとして失敗したか」という文脈も足せます。\n\n一方ライブラリでは、利用者が「IOエラーなら再試行、パースエラーなら入力を促す」のように種類ごとに分岐できる必要があります。`anyhow::Error` は中身が不透明で分岐しにくいため、独自のエラーenumを定義し、`thiserror` で `Display` や `From` 変換の定型実装を自動生成するのが定番です。",
+          "heading": "「誰がエラーを受け取るか」で選ぶ",
+          "type": "section"
+        },
+        {
+          "caption": "最終的に表示して終わるなら anyhow、利用者に分岐させたいなら thiserror。",
+          "kind": "error-crates",
+          "type": "diagram"
+        },
+        {
+          "code": "[dependencies]\nanyhow = \"1\"\nthiserror = \"2\"",
+          "language": "toml",
+          "title": "Cargo.toml",
+          "type": "code"
+        },
+        {
+          "caption": "anyhow::Result<T> は Result<T, anyhow::Error> の略記です。",
+          "code": "use anyhow::{Context, Result};\n\nfn load_config() -> Result<String> {\n    // 種類の違うエラー（IO・パース等）を ? でまとめて受けられる\n    let text = std::fs::read_to_string(\"config.toml\")\n        .context(\"設定ファイルの読み込みに失敗\")?;\n    Ok(text)\n}\n\nfn main() -> Result<()> {\n    let config = load_config()?;\n    println!(\"{}\", config);\n    Ok(())\n}",
+          "language": "rust",
+          "title": "アプリ側：anyhowでまとめて受ける",
+          "type": "code"
+        },
+        {
+          "caption": "#[from] が From 変換を、#[error(\"...\")] が Display を自動生成します。実行時の魔法ではなく、定型コードの生成です。",
+          "code": "#[derive(Debug, thiserror::Error)]\nenum MyError {\n    #[error(\"ファイルが読めません: {0}\")]\n    Io(#[from] std::io::Error),\n    #[error(\"数値ではありません: {0}\")]\n    Parse(#[from] std::num::ParseIntError),\n}\n\nfn read_number(path: &str) -> Result<i32, MyError> {\n    let text = std::fs::read_to_string(path)?; // io::Error -> MyError::Io\n    let n: i32 = text.trim().parse()?;         // ParseIntError -> MyError::Parse\n    Ok(n)\n}\n\n// 利用者は種類ごとに分岐できる\nfn handle(result: Result<i32, MyError>) {\n    match result {\n        Ok(n) => println!(\"{}\", n),\n        Err(MyError::Io(_)) => println!(\"再試行してください\"),\n        Err(MyError::Parse(_)) => println!(\"数値を入力してください\"),\n    }\n}",
+          "language": "rust",
+          "title": "ライブラリ側：thiserrorで独自エラー型",
+          "type": "code"
+        },
+        {
+          "leftLabel": "anyhow",
+          "rightLabel": "thiserror",
+          "rows": [
+            {
+              "label": "向いている場所",
+              "left": "アプリケーション（main・CLI）",
+              "right": "ライブラリの公開API"
+            },
+            {
+              "label": "エラー型",
+              "left": "anyhow::Error（中身は不透明）",
+              "right": "自分で定義したenum"
+            },
+            {
+              "label": "分岐のしやすさ",
+              "left": "種類ごとの分岐はしにくい",
+              "right": "matchでバリアントごとに分岐できる"
+            },
+            {
+              "label": "得意なこと",
+              "left": "? で何でも受ける、contextで文脈追加",
+              "right": "Display / From の定型実装を自動生成"
+            }
+          ],
+          "type": "compare"
+        },
+        {
+          "items": [
+            "技術的にはどちらでも書けるが、ライブラリの公開APIに anyhow::Error を出すと、利用者が分岐できず困る。",
+            "逆にアプリ内部で細かいエラーenumを定義し続けると手間が増えるだけ。anyhow で十分なことが多い。",
+            "thiserror は実行時の仕組みではなく derive マクロ。生成されるのは通常の Display / From 実装。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 17,
+        "subcategory": "",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "クレート・非同期"
+      }
+    },
+    {
+      "id": "18",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g1",
+      "title": "クラウドモデルと共同責任モデル",
+      "summary": "パブリック／プライベート／ハイブリッドの違いと、どこまでをMicrosoftが、どこからを利用者が担うか。",
+      "tags": [
+        "AZ-900",
+        "クラウドの概念",
+        "共同責任",
+        "予測可能性"
+      ],
+      "sortOrder": 1,
+      "blocks": [
+        {
+          "body": "パブリッククラウドは第三者プロバイダーのインフラを共有して使う形、プライベートクラウドは自組織専用の環境、ハイブリッドは両者を接続して使い分ける形です。\n\n共同責任モデルでは、物理データセンターやホスト基盤は常にプロバイダー側、データとアクセス管理は常に利用者側です。その中間（OS、アプリ、ネットワーク構成など）の担当は IaaS / PaaS / SaaS で変わります。\n\nCapEx（設備投資：先に買う）から OpEx（運用費：使った分払う）へ移る、従量課金（consumption-based）も頻出です。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "担当範囲（上ほど利用者）\nデータ・アクセス管理      : 常に利用者\nアプリケーション          : IaaS=利用者 / PaaS・SaaS=提供者寄り\nOS・ミドルウェア          : IaaS=利用者 / PaaS・SaaS=提供者\n仮想化・物理サーバー・施設: 常に提供者",
+          "language": "text",
+          "title": "図解：共同責任モデルの境界",
+          "type": "code"
+        },
+        {
+          "items": [
+            "「クラウドに移せばセキュリティは全部Microsoft任せ」は誤り。データとID・アクセス権の管理は利用者責任のまま。ハイブリッドは『両方ある』だけでなく接続して一体運用する点が要。"
+          ],
+          "type": "pitfalls"
+        },
+        {
+          "body": "予測可能性は、パフォーマンスとコストの両方について「見通しが立つ」ことです。パフォーマンスの予測可能性は、アクセスが急増しても必要な性能を確保でき、利用者が安定した応答を得られる見通しを指します。コストの予測可能性は、従量課金の単価が事前に分かり、料金計算ツールやコスト管理で支出を見積もり・追跡できることを指します。\n\n似た利点との区別が問われます。高可用性は「止まらないこと」（SLAや冗長化で障害時も稼働を続ける）、弾力性は「需要に合わせて自動で増減すること」（オートスケール）、スケーラビリティは「増やせる能力そのもの」です。予測可能性はその結果として性能と費用の見通しが立つ、という観点です。",
+          "heading": "追加：予測可能性（クラウドの利点）",
+          "type": "section"
+        },
+        {
+          "heading": "利点の見分け方",
+          "items": [
+            "高可用性：障害が起きてもサービスが止まらない（可用性ゾーン、SLA）",
+            "弾力性：需要の増減に合わせてリソースが自動で増減する（オートスケール）",
+            "スケーラビリティ：負荷に応じてリソースを増やせる（垂直＝サイズ変更、水平＝台数追加）",
+            "予測可能性：性能とコストの見通しが立つ（安定した応答、事前の料金見積もり）",
+            "俊敏性（アジリティ）：リソースを素早くデプロイ・変更できる"
+          ],
+          "type": "points"
+        }
+      ],
+      "extra": {
+        "originalId": 18,
+        "subcategory": "クラウドコンピューティング／クラウドサービスの利点",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "クラウドの概念を説明する"
+      }
+    },
+    {
+      "id": "21",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g1",
+      "title": "IaaS・PaaS・SaaSの見分け方",
+      "summary": "仮想マシン=IaaS、App Service / Azure SQL Database=PaaS、Microsoft 365=SaaS。管理範囲で判断する。",
+      "tags": [
+        "AZ-900",
+        "クラウドの概念",
+        "サービスモデル"
+      ],
+      "sortOrder": 2,
+      "blocks": [
+        {
+          "body": "IaaSは仮想マシンや仮想ネットワークなど基盤を借り、OS以上を利用者が管理します。PaaSはアプリ実行基盤まで提供され、利用者はアプリとデータに集中します。SaaSは完成したアプリそのものを使います。\n\nサーバーレス（Azure Functionsなど）はPaaSの一形態として扱われ、実行された分だけ課金され、インフラ管理がほぼ不要です。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "利用者の管理範囲  大 ───────────────→ 小\nIaaS          PaaS          SaaS\nVM            App Service   Microsoft 365\nOSを自分で    アプリだけ    使うだけ",
+          "language": "text",
+          "title": "図解：管理範囲のグラデーション",
+          "type": "code"
+        },
+        {
+          "items": [
+            "Azure SQL DatabaseはPaaS（VM上のSQL ServerはIaaS）。『サーバーが見えない＝SaaS』ではない。Functionsはサーバーレス／PaaS寄り。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 21,
+        "subcategory": "クラウドサービスの種類",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "クラウドの概念を説明する"
+      }
+    },
+    {
+      "id": "19",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g2",
+      "title": "リージョン・可用性ゾーン・リージョンペア",
+      "summary": "リージョンは地理的な地域、可用性ゾーンはリージョン内の物理的に分離されたデータセンター群。",
+      "tags": [
+        "AZ-900",
+        "アーキテクチャ",
+        "可用性",
+        "主権リージョン"
+      ],
+      "sortOrder": 3,
+      "blocks": [
+        {
+          "body": "リージョンは1つ以上のデータセンターがある地理的エリアです。可用性ゾーン（AZ）はリージョン内で電源・冷却・ネットワークが独立した物理施設で、通常3ゾーン構成です。ゾーン冗長にするとデータセンター単位の障害に耐えられます。\n\nリージョンペアは同一地理内の2リージョンの組み合わせで、GRSなどのレプリケーション先や計画メンテナンスの順序に使われます。ただし全リージョンにAZがあるわけではなく、サービスによってゾーン対応も異なります。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "地理 (例: 日本)\n └ リージョン (東日本)\n     ├ 可用性ゾーン 1  [DC群]\n     ├ 可用性ゾーン 2  [DC群]\n     └ 可用性ゾーン 3  [DC群]\n リージョンペア: 東日本 ⇄ 西日本",
+          "language": "text",
+          "title": "図解：地理＞リージョン＞ゾーン",
+          "type": "code"
+        },
+        {
+          "items": [
+            "AZは『別のリージョン』ではない。可用性セット（ラック単位の分散、同一DC内）と可用性ゾーン（施設単位）を混同しない。"
+          ],
+          "type": "pitfalls"
+        },
+        {
+          "body": "主権リージョンは、特定の国・地域の法規制やデータ主権の要件を満たすために、通常のAzureリージョンから物理的・論理的に分離されたリージョンです。代表例は米国政府機関向けのAzure Governmentと、中国で21Vianetが運営するAzure Chinaです。\n\n通常リージョンとはネットワーク的にも隔離され、接続や利用には資格要件があります。データがその国・地域の管轄内に留まることや、現地の法令・コンプライアンス要件への適合が目的で、「どの国にデータを置くか」ではなく「どの法域の管理下に置くか」が論点になります。",
+          "heading": "追加：主権リージョン",
+          "type": "section"
+        },
+        {
+          "heading": "通常リージョンとの違い",
+          "items": [
+            "分離：通常のAzureリージョンと物理的・論理的に隔離されている",
+            "利用資格：政府機関など、対象が限定され審査がある場合がある",
+            "目的：データ主権・法規制・コンプライアンス要件への適合",
+            "例：Azure Government（米国）、Azure China（21Vianet運営）"
+          ],
+          "type": "points"
+        }
+      ],
+      "extra": {
+        "originalId": 19,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する"
+      }
+    },
+    {
+      "id": "20",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g2",
+      "title": "リソース階層：管理グループからリソースまで",
+      "summary": "管理グループ＞サブスクリプション＞リソースグループ＞リソース。ポリシーとRBACは上位から継承される。",
+      "tags": [
+        "AZ-900",
+        "アーキテクチャ",
+        "ガバナンス"
+      ],
+      "sortOrder": 4,
+      "blocks": [
+        {
+          "body": "管理グループは複数サブスクリプションを束ねる最上位の器、サブスクリプションは課金とアクセスの境界、リソースグループは関連リソースをまとめる論理コンテナ、リソースがVMやストレージなどの実体です。\n\nAzure PolicyやRBACの割り当ては上位スコープから下位へ継承されます。リソースグループを削除すると中身も削除されます。1リソースは同時に1つのリソースグループにのみ属します。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "管理グループ\n └ サブスクリプション (課金・境界)\n     └ リソースグループ (論理的なまとめ)\n         ├ 仮想マシン\n         └ ストレージアカウント\nポリシー / RBAC は上から下へ継承 ↓",
+          "language": "text",
+          "title": "図解：4階層と継承",
+          "type": "code"
+        },
+        {
+          "items": [
+            "リソースグループは物理的な場所ではない（中身が別リージョンでもよい）。サブスクリプションは課金の単位であり、リソースグループは課金単位ではない。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 20,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する"
+      }
+    },
+    {
+      "id": "22",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g2",
+      "title": "主要コンピューティング・ネットワークサービス",
+      "summary": "VM / App Service / Functions / AKS / ACI と、VNet / NSG / VPN Gateway / ExpressRoute / Load Balancer。",
+      "tags": [
+        "AZ-900",
+        "アーキテクチャ",
+        "コンピューティング",
+        "ネットワーク",
+        "Azure Virtual Desktop",
+        "VNetピアリング",
+        "プライベートエンドポイント"
+      ],
+      "sortOrder": 5,
+      "blocks": [
+        {
+          "body": "コンピューティング：VM（IaaS）、App Service（Webアプリ向けPaaS）、Azure Functions（イベント駆動サーバーレス）、AKS（マネージドKubernetes）、ACI（単一コンテナを素早く実行）、仮想マシンスケールセット（VMを自動増減）。\n\nネットワーク：仮想ネットワーク（VNet）が土台。NSGはサブネット／NIC単位のファイアウォール規則。VPN Gatewayはインターネット経由の暗号化接続、ExpressRouteは専用線接続。Azure Load BalancerはL4、Application GatewayはL7（HTTP）でWAFも付けられます。Azure DNSは名前解決のホスティングです。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "要件 → サービス\nOSごと制御したい        → VM\nWebアプリをすぐ公開     → App Service\nイベントで短い処理      → Functions\nコンテナを本格運用      → AKS\n専用線でオンプレ接続    → ExpressRoute\nインターネット経由暗号化→ VPN Gateway",
+          "language": "text",
+          "title": "図解：要件からの選び方",
+          "type": "code"
+        },
+        {
+          "items": [
+            "ExpressRouteはインターネットを通らない専用線（VPNとの最大の違い）。Load Balancer（L4）とApplication Gateway（L7）の層を混同しない。"
+          ],
+          "type": "pitfalls"
+        },
+        {
+          "body": "Azure Virtual Desktopは、WindowsデスクトップやアプリケーションをAzureから配信する仮想デスクトップサービスです。利用者はどこからでも自分のデスクトップ環境に接続でき、リモートワークやBYODの基盤になります。\n\n特徴は、Windows 11/10 Enterpriseのマルチセッション（1台のVMを複数ユーザーで共有）に対応し、コストを抑えられることです。接続ブローカーなどの管理基盤（コントロールプレーン）はMicrosoftが運用し、セッションホストのVMやユーザープロファイル（FSLogixでAzure Filesなどに保存）は利用者が管理します。",
+          "heading": "追加：Azure Virtual Desktop",
+          "type": "section"
+        },
+        {
+          "body": "VNetピアリングは、2つの仮想ネットワーク（VNet）同士をAzureのバックボーン経由で接続し、プライベートIPアドレスで低遅延に通信させる仕組みです。同じリージョン内でもリージョン間（グローバルピアリング）でも使えます。\n\n注意点は推移的でないことです。VNet AとB、BとCがピアリングされていても、AとCは直接通信できません。全てをつなぐには各ペアのピアリングか、ハブVNetを中心にしたハブアンドスポーク構成（ゲートウェイ経由の推移）が必要です。",
+          "heading": "追加：VNetピアリング（何と何をつなぐか）",
+          "type": "section"
+        },
+        {
+          "heading": "接続サービスの見分け方（何と何をつなぐか）",
+          "items": [
+            "VNetピアリング：VNet ↔ VNet（Azure内同士、プライベートIP通信）",
+            "VPN Gateway：VNet ↔ オンプレミス（インターネット経由の暗号化トンネル）",
+            "ExpressRoute：VNet ↔ オンプレミス（専用線、インターネットを経由しない）",
+            "プライベートエンドポイント：VNet内のリソース → PaaSサービス（プライベートIPで接続）"
+          ],
+          "type": "points"
+        },
+        {
+          "body": "プライベートエンドポイントは、Azure StorageやAzure SQL DatabaseなどのPaaSサービスに、VNet内のプライベートIPアドレスで接続できるようにする仕組みです（Azure Private Link）。通信はパブリックインターネットを経由せず、サービス側のパブリックアクセスを無効化すれば、VNet内からだけアクセスさせる構成にできます。名前解決はプライベートDNSゾーンと連携します。\n\n似た機能にサービスエンドポイントがありますが、こちらは宛先がサービスの**パブリックIP**のままで、経路をAzureバックボーンに寄せてVNetからのアクセスだけを許可する方式です。「プライベートIPで接続する」ならプライベートエンドポイントです。",
+          "heading": "追加：プライベートエンドポイント（Private Link）",
+          "type": "section"
+        }
+      ],
+      "extra": {
+        "originalId": 22,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する"
+      }
+    },
+    {
+      "id": "25",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g2",
+      "title": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）",
+      "summary": "Blob / Files / Queue / Table / Disk と、コピーをどこまで離すかで決まる冗長性オプション。",
+      "tags": [
+        "AZ-900",
+        "アーキテクチャ",
+        "ストレージ",
+        "Azure Data Box"
+      ],
+      "sortOrder": 6,
+      "blocks": [
+        {
+          "body": "ストレージアカウント配下に Blob（オブジェクト）、Azure Files（SMB/NFS共有）、Queue（メッセージ）、Table（NoSQLキー値）があります。マネージドディスクはVM用です。アクセス層は Hot / Cool / Cold / Archive で、保存が安いほど取り出しが高く遅くなります。\n\n冗長性：LRSは同一データセンター内3コピー、ZRSは同一リージョンの3ゾーン、GRSはペアリージョンへ非同期コピー、GZRSはゾーン冗長＋ペアリージョン。RA-GRS / RA-GZRS はセカンダリの読み取りも可能です。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "守れる障害範囲  小 ─────────────→ 大\nLRS        ZRS         GRS / GZRS\n同一DC内   3ゾーン     ペアリージョンまで\n安い       中          高い",
+          "language": "text",
+          "title": "図解：冗長性の範囲とコスト",
+          "type": "code"
+        },
+        {
+          "items": [
+            "GRSのセカンダリは通常読み取れない（読めるのはRA-付き）。Archive層は取り出しに時間がかかる（即時アクセス不可）。"
+          ],
+          "type": "pitfalls"
+        },
+        {
+          "body": "Azure Data Boxは、Microsoftから物理デバイスを配送してもらい、手元でデータをコピーして返送するとAzureへ取り込まれる、オフラインのデータ移行サービスです。Data Boxデバイスは約80TBの利用可能容量があり、より小さいData Box Disk、ペタバイト級のData Box Heavyもあります。\n\nネットワーク帯域が細い、移行量が数十TB以上ある、セキュリティ上の理由でネットワーク転送できない、といった場合に選びます。転送中もデバイスは暗号化されています。",
+          "heading": "追加：Azure Data Box（大量データのオフライン移行）",
+          "type": "section"
+        },
+        {
+          "heading": "データ移行・同期ツールの使い分け",
+          "items": [
+            "Azure Data Box：物理デバイスの配送で大量データをオフライン移行",
+            "AzCopy：コマンドラインでオンラインコピー（Blob/Files間の移行やアップロード）",
+            "Azure Storage Explorer：GUIでストレージを閲覧・アップロード・ダウンロード",
+            "Azure File Sync：オンプレミスのファイルサーバーとAzure Filesを同期し、よく使うファイルをローカルにキャッシュ"
+          ],
+          "type": "points"
+        }
+      ],
+      "extra": {
+        "originalId": 25,
+        "subcategory": "ストレージサービス",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する"
+      }
+    },
+    {
+      "id": "24",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g2",
+      "title": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）",
+      "summary": "認証はMicrosoft Entra ID、認可はRBAC。条件付きアクセスとMFA、多層防御、Zero Trustの考え方。",
+      "tags": [
+        "AZ-900",
+        "アーキテクチャ",
+        "セキュリティ",
+        "Entra Domain Services",
+        "外部ID",
+        "Defender for Cloud"
+      ],
+      "sortOrder": 7,
+      "blocks": [
+        {
+          "body": "Microsoft Entra ID（旧Azure AD）はID管理と認証の基盤で、SSOやMFA（多要素認証）を提供します。条件付きアクセスは場所・デバイス・リスクなどの条件でアクセスを許可／ブロック／MFA要求します。\n\nRBACは『誰が・何を・どのスコープで』できるかをロールで割り当てる認可の仕組みです。Zero Trustは『決して信頼せず、常に検証する』原則。多層防御は物理からデータまで層ごとに守ります。Microsoft Defender for Cloudはセキュリティ態勢の評価と脅威保護、Microsoft SentinelはSIEM/SOARです。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "認証 (あなたは誰か)  → Entra ID / MFA\n認可 (何ができるか)  → RBAC (ロール×スコープ)\n条件で絞る           → 条件付きアクセス\n原則                 → Zero Trust: 常に検証",
+          "language": "text",
+          "title": "図解：認証と認可の分担",
+          "type": "code"
+        },
+        {
+          "items": [
+            "RBACは『何ができるか』、Azure Policyは『何をしてはいけないか（リソースの状態）』。Entra IDとActive Directory（オンプレ）は別物。"
+          ],
+          "type": "pitfalls"
+        },
+        {
+          "body": "Microsoft Entra Domain Servicesは、ドメイン参加・グループポリシー・LDAP・Kerberos/NTLM認証といった従来のドメインサービスを、ドメインコントローラーを自分で運用せずに使えるマネージドサービスです。\n\nMicrosoft Entra ID自体はモダンな認証（OAuth、SAMLなど）中心で、LDAPやKerberosを前提とするレガシーアプリにはそのまま対応できません。オンプレミスのActive Directoryに依存したアプリをAzureへ移行する際の受け皿として使います。オンプレミスのAD DSを自分で構築・運用するのとは対照的です。",
+          "heading": "追加：Microsoft Entra Domain Services",
+          "type": "section"
+        },
+        {
+          "body": "Microsoft Entra External IDは、組織外のユーザー（取引先やパートナー）との連携のための仕組みです。B2Bコラボレーションでは、相手をゲストユーザーとして招待し、相手は自分の組織のアカウントやソーシャルIDでサインインしたまま、自社のアプリやリソースにアクセスできます。アカウントを自社で新規発行する必要がなく、条件付きアクセスや多要素認証（MFA）も適用できます。\n\n顧客向けアプリのサインアップ・サインインを担う消費者向けのID管理もExternal IDの範囲です。「外部の人を招待して共同作業する」ならB2Bのゲスト招待、と覚えます。",
+          "heading": "追加：外部ID（ゲスト招待）",
+          "type": "section"
+        },
+        {
+          "body": "Microsoft Defender for Cloudは、Azureやマルチクラウド環境のセキュリティ態勢管理（CSPM）とワークロード保護（CWPP）を担うサービスです。設定の不備や脆弱性を評価してセキュアスコアと推奨事項を示し、VM・SQL・ストレージなどへの脅威を検出・保護します。規制コンプライアンスの状況確認もできます。\n\nMicrosoft Sentinelとの区別が問われます。Sentinelはログを集めて分析・対応するSIEM/SOARで、「態勢を評価して守る」のがDefender for Cloud、「ログから脅威を検出して対応する」のがSentinelです。",
+          "heading": "追加：Microsoft Defender for Cloud",
+          "type": "section"
+        }
+      ],
+      "extra": {
+        "originalId": 24,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する"
+      }
+    },
+    {
+      "id": "23",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g3",
+      "title": "料金・SLA・コスト管理",
+      "summary": "料金計算ツールで見積もり、TCO計算ツールでオンプレ比較、Cost Managementで実績と予算アラート。",
+      "tags": [
+        "AZ-900",
+        "管理とガバナンス",
+        "コスト"
+      ],
+      "sortOrder": 8,
+      "blocks": [
+        {
+          "body": "コスト要因はリソースの種類・サイズ、リージョン、通信量（特にアウトバウンド）、予約やスポットなどの購入方法です。予約（Reserved Instances）は1年／3年コミットで割引、スポットVMは余剰容量を安く使えますが中断され得ます。\n\n料金計算ツール（Pricing Calculator）はAzure利用料の見積もり、TCO計算ツールはオンプレミスとの総所有コスト比較、Microsoft Cost Managementは実際の支出の分析・予算・アラート。タグでコストを部門別などに分類できます。\n\nSLAは稼働率の保証で、複合SLAは各サービスのSLAの積になります（例：99.9%×99.9%≒99.8%）。無料サービスやプレビューにはSLAがないことが多いです。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "見積もる   → 料金計算ツール\n比較する   → TCO計算ツール (対オンプレ)\n管理する   → Cost Management + 予算アラート\n分類する   → タグ\n複合SLA    → 各SLAの掛け算 (下がる)",
+          "language": "text",
+          "title": "図解：コスト系ツールの使い分け",
+          "type": "code"
+        },
+        {
+          "items": [
+            "料金計算ツールとTCO計算ツールの役割を逆にしない。複合SLAは足し算ではなく掛け算で、個別より低くなる。"
+          ],
+          "type": "pitfalls"
+        }
+      ],
+      "extra": {
+        "originalId": 23,
+        "subcategory": "コスト管理",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "Azureの管理とガバナンスを説明する"
+      }
+    },
+    {
+      "id": "26",
+      "categoryId": "azure-az-900",
+      "groupId": "azure-az-900-g3",
+      "title": "ガバナンス・デプロイ・監視ツール",
+      "summary": "Azure Policy、リソースロック、ARM/Bicep、Azure Monitor、Advisor、Service Healthの役割分担。",
+      "tags": [
+        "AZ-900",
+        "管理とガバナンス",
+        "ガバナンス",
+        "監視",
+        "Microsoft Purview"
+      ],
+      "sortOrder": 9,
+      "blocks": [
+        {
+          "body": "Azure Policyは『特定リージョン以外への作成を禁止』などリソースの状態をルールで強制・監査します。リソースロックは削除防止（CanNotDelete）と読み取り専用（ReadOnly）。Microsoft Purviewはデータガバナンス、Service Trust Portalはコンプライアンス文書の入口です。\n\n管理・デプロイ：Azure Portal（GUI）、Azure CLI / PowerShell（コマンド）、ARMテンプレート / Bicep（IaC、宣言型）、Azure Arc（オンプレや他クラウドをAzure管理下に）。\n\n監視：Azure Monitor（メトリクスとログの収集・分析・アラート）、Log Analytics、Application Insights（アプリ性能）、Azure Advisor（コスト・セキュリティ・信頼性などの推奨事項）、Azure Service Health（Azure側の障害やメンテナンス情報）。",
+          "heading": "解説",
+          "type": "section"
+        },
+        {
+          "code": "ルールを強制   → Azure Policy\n誤削除を防ぐ   → リソースロック\nコードで構築   → ARM / Bicep (IaC)\n外部も一元管理 → Azure Arc\n数値とログ     → Azure Monitor\n改善の提案     → Azure Advisor\nAzure側の障害  → Service Health",
+          "language": "text",
+          "title": "図解：ツールの役割早見表",
+          "type": "code"
+        },
+        {
+          "items": [
+            "Advisorは『提案』、Monitorは『観測』、Service Healthは『Azure側の状態』。Policyは権限ではなくリソース状態の統制。"
+          ],
+          "type": "pitfalls"
+        },
+        {
+          "body": "Microsoft Purviewは、組織のデータを把握・管理・保護するためのデータガバナンスとコンプライアンスのプラットフォームです。データマップとカタログで「どこにどんなデータがあるか」を可視化し、秘密度ラベルによる分類・保護、データ損失防止（DLP）、インサイダーリスク管理、eDiscovery、監査などを提供します。\n\nAzure Policyが「リソースの設定を統制する」のに対し、Purviewは「データそのものの所在・分類・利用を統制する」ものです。コンプライアンスマネージャーで規制要件への対応状況を評価する機能も含まれます。",
+          "heading": "追加：Microsoft Purview（データガバナンスとコンプライアンス）",
+          "type": "section"
+        },
+        {
+          "heading": "ガバナンス系サービスの見分け方",
+          "items": [
+            "Microsoft Purview：データのカタログ化・分類・保護、DLP、コンプライアンス評価",
+            "Azure Policy：リソースの設定ルールを強制・監査する",
+            "Microsoft Defender for Cloud：セキュリティ態勢の評価と脅威保護",
+            "Service Trust Portal：Microsoftのコンプライアンス文書・監査レポートの入手先"
+          ],
+          "type": "points"
+        }
+      ],
+      "extra": {
+        "originalId": 26,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapters": [],
+        "examArea": "",
+        "groupName": "Azureの管理とガバナンスを説明する"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "RS-001",
+      "categoryId": "rust",
+      "topicId": "1",
+      "groupId": "rust-g3",
+      "prompt": "次のRustコードをコンパイルして実行すると、出力はどれになりますか？",
+      "code": "use std::rc::Rc;\n\nfn main() {\n    let a = Rc::new(String::from(\"hi\"));\n    let w = Rc::downgrade(&a);\n    let b = w.upgrade().unwrap();\n\n    drop(a);\n\n    println!(\"{} {}\", b, w.upgrade().is_some());\n}",
+      "choices": [
+        "hi true",
+        "hi false",
+        "コンパイルエラーになる",
+        "実行時にpanicする"
+      ],
+      "correctIndex": 0,
+      "explanation": "`upgrade()` で得た強い参照 `b` が値を保持しているため、`a` を `drop` しても強い参照カウントは1残り、値は生きています。そのため再度の `upgrade()` も `Some` になり、`hi true` と表示されます。\n\n`hi false` になるのは、`b` も手放して強い参照が0になった場合です。`Weak` 自体は値を保持しないので、強い参照がなければ `upgrade()` は `None` を返します。",
+      "sortOrder": 1,
+      "extra": {
+        "originalId": 53,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "スマートポインタ・内部可変性",
+        "topicTitle": "Rc・Weak・RefCellの役割分担と循環参照"
+      }
+    },
+    {
+      "id": "RS-002",
+      "categoryId": "rust",
+      "topicId": "2",
+      "groupId": "rust-g3",
+      "prompt": "次のRustコードをコンパイルして実行すると、どうなりますか？",
+      "code": "use std::cell::RefCell;\nuse std::rc::Rc;\n\nfn main() {\n    let x = Rc::new(RefCell::new(1));\n    let y = Rc::clone(&x);\n\n    let mut a = x.borrow_mut();\n    *a += 1;\n\n    *y.borrow_mut() += 10;\n\n    println!(\"{}\", x.borrow());\n}",
+      "choices": [
+        "12と表示される",
+        "実行時にpanicする",
+        "コンパイルエラーになる",
+        "11と表示される"
+      ],
+      "correctIndex": 1,
+      "explanation": "`RefMut` ガード `a` はDropを持つ型なので、最後に使った後もスコープを抜けるまで生き続け、借用フラグが立ったままになります。その状態で `y.borrow_mut()` を呼ぶと、実行時の借用チェックに引っかかってpanicします。\n\nコンパイルは通ります。`RefCell` の借用チェックは実行時だからです。直すには2回目の借用の前に `drop(a);` を入れるか、`a` を使う処理をブロックで囲います。",
+      "sortOrder": 2,
+      "extra": {
+        "originalId": 54,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "スマートポインタ・内部可変性",
+        "topicTitle": "RefCellのガードの生存期間"
+      }
+    },
+    {
+      "id": "RS-003",
+      "categoryId": "rust",
+      "topicId": "1",
+      "groupId": "rust-g3",
+      "prompt": "次のRustコードをコンパイルして実行すると、出力はどれになりますか？",
+      "code": "use std::cell::RefCell;\nuse std::rc::Rc;\n\nstruct Node {\n    next: Option<Rc<RefCell<Node>>>,\n}\n\nimpl Drop for Node {\n    fn drop(&mut self) {\n        println!(\"drop\");\n    }\n}\n\nfn main() {\n    let a = Rc::new(RefCell::new(Node { next: None }));\n    let b = Rc::new(RefCell::new(Node { next: None }));\n    a.borrow_mut().next = Some(Rc::clone(&b));\n    b.borrow_mut().next = Some(Rc::clone(&a));\n    drop(a);\n    drop(b);\n    println!(\"end\");\n}",
+      "choices": [
+        "`drop` が2回表示されてから `end`",
+        "`end` だけ表示され、循環参照でリークする",
+        "実行時にpanicする",
+        "コンパイルエラーになる"
+      ],
+      "correctIndex": 1,
+      "explanation": "`a` と `b` が互いを `Rc`（強い参照）で指しているため、外側の変数を `drop` しても強い参照カウントがどちらも1残り、`Node` の `Drop` は呼ばれません。panicも起きず、`end` だけ表示されて静かにリークします。\n\n`drop` が2回表示されるのは循環がない場合です。直し方は、片方向（典型的には親への参照）を `Weak` にして循環を断つことです。",
+      "sortOrder": 3,
+      "extra": {
+        "originalId": 55,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "スマートポインタ・内部可変性",
+        "topicTitle": "Rc・Weak・RefCellの役割分担と循環参照"
+      }
+    },
+    {
+      "id": "RS-004",
+      "categoryId": "rust",
+      "topicId": "3",
+      "groupId": "rust-g2",
+      "prompt": "次のRustコードをコンパイルして実行すると、出力はどれになりますか？",
+      "code": "struct User {\n    name: String,\n    age: u32,\n}\n\nfn main() {\n    let u = User {\n        name: String::from(\"Aki\"),\n        age: 30,\n    };\n    let name = u.name;\n    println!(\"{} {}\", name, u.age);\n}",
+      "choices": [
+        "部分的ムーブのためコンパイルエラー",
+        "実行時にpanicする",
+        "`Aki 30` と表示される",
+        "`Aki` だけ表示される"
+      ],
+      "correctIndex": 2,
+      "explanation": "Rustはフィールド単位でムーブ済みかどうかを追跡します。`u.name` は `String` なのでムーブ済みで二度と使えませんが、`u.age` は `Copy` な `u32` でまだ読めるため、`Aki 30` と表示されます。\n\n構造体全体が使えなくなるわけではありません。ただし `u` 全体を使う操作（デバッグ表示など）は、ムーブ済みフィールドを含むためコンパイルエラーになります。",
+      "sortOrder": 4,
+      "extra": {
+        "originalId": 56,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "所有権・借用・ライフタイム",
+        "topicTitle": "部分的ムーブ"
+      }
+    },
+    {
+      "id": "RS-005",
+      "categoryId": "rust",
+      "topicId": "4",
+      "groupId": "rust-g2",
+      "prompt": "次のRustコードをコンパイルすると、どうなりますか？",
+      "code": "fn pick<'a>(x: &'a str, y: &str) -> &'a str {\n    if x.len() >= y.len() { x } else { y }\n}\n\nfn main() {\n    println!(\"{}\", pick(\"long\", \"s\"));\n}",
+      "choices": [
+        "`long` と表示される",
+        "ライフタイムが合わずコンパイルエラー",
+        "`s` と表示される",
+        "実行時にpanicする"
+      ],
+      "correctIndex": 1,
+      "explanation": "戻り値は `&'a str` と宣言されているのに、引数 `y` のライフタイムが `'a` と結び付いていません。`else` 側で `y` を返す可能性がある以上、その参照が `'a` の間有効だと保証できず、関数定義の時点でコンパイルエラーになります。\n\n呼び出し側の引数がリテラル（`'static`）でも救えません。検査は関数のシグネチャに対して行われるからです。直すなら `fn pick<'a>(x: &'a str, y: &'a str) -> &'a str` と両方を同じライフタイムに結び付けます。",
+      "sortOrder": 5,
+      "extra": {
+        "originalId": 57,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "所有権・借用・ライフタイム",
+        "topicTitle": "ライフタイム注釈は「関係の宣言」"
+      }
+    },
+    {
+      "id": "RS-006",
+      "categoryId": "rust",
+      "topicId": "6",
+      "groupId": "rust-g5",
+      "prompt": "次の型のうち、`Send` だが `Sync` ではないものはどれですか？（中身はすべて `i32` です）",
+      "code": "",
+      "choices": [
+        "`Rc<i32>`",
+        "`Arc<i32>`",
+        "`Mutex<i32>`",
+        "`Cell<i32>`"
+      ],
+      "correctIndex": 3,
+      "explanation": "`Cell<i32>` は所有権ごと別スレッドへ移すのは安全なので `Send` ですが、`&Cell` という共有参照経由で中身を変更できるため、複数スレッドで共有するとデータ競合になり `Sync` ではありません。\n\n`Rc` は参照カウントが非アトミックなため `Send` でも `Sync` でもありません。`Arc` と `Mutex` はどちらも `Send` かつ `Sync` です。",
+      "sortOrder": 6,
+      "extra": {
+        "originalId": 58,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "並行処理",
+        "topicTitle": "SendとSync"
+      }
+    },
+    {
+      "id": "RS-007",
+      "categoryId": "rust",
+      "topicId": "7",
+      "groupId": "rust-g5",
+      "prompt": "次のRustコードをコンパイルして実行すると、どうなりますか？",
+      "code": "use std::sync::Mutex;\n\nfn main() {\n    let m = Mutex::new(1);\n    let a = m.lock().unwrap();\n    let b = m.lock().unwrap();\n    println!(\"{} {}\", a, b);\n}",
+      "choices": [
+        "デッドロックして止まる",
+        "`1 1` と表示される",
+        "実行時にpanicする",
+        "コンパイルエラーになる"
+      ],
+      "correctIndex": 0,
+      "explanation": "標準ライブラリの `Mutex` は再帰ロックに対応していないため、同じスレッドが2回目の `lock()` で「自分が解放するのを自分で待つ」状態になり、デッドロックして止まります。\n\npanicにはならず、ただ進まなくなります。`a` を先に `drop` するか、ロックの範囲をブロックで区切るのが直し方です。",
+      "sortOrder": 7,
+      "extra": {
+        "originalId": 59,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "並行処理",
+        "topicTitle": "Mutexの再帰ロックとデッドロック"
+      }
+    },
+    {
+      "id": "RS-008",
+      "categoryId": "rust",
+      "topicId": "9",
+      "groupId": "rust-g1",
+      "prompt": "次のRustコードをコンパイルして実行すると、出力はどれになりますか？",
+      "code": "fn main() {\n    let x = 5;\n    let x = x + 1;\n    let x = x * 2;\n    println!(\"{}\", x);\n}",
+      "choices": [
+        "12",
+        "コンパイルエラーになる",
+        "6",
+        "10"
+      ],
+      "correctIndex": 0,
+      "explanation": "これは再代入ではなく、同じ名前で新しい変数を宣言する**シャドーイング**です。`x` は5→6→12と新しい変数に置き換わっていくため、出力は12です。\n\n`mut` がなくてもコンパイルできるのは、既存の変数を書き換えているのではないからです。シャドーイングでは型を変えることもできます（例：文字列をその長さで覆う）。",
+      "sortOrder": 8,
+      "extra": {
+        "originalId": 60,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "基本文法・文字列",
+        "topicTitle": "シャドーイングとmut"
+      }
+    },
+    {
+      "id": "RS-009",
+      "categoryId": "rust",
+      "topicId": "10",
+      "groupId": "rust-g1",
+      "prompt": "次のRustコードをコンパイルして実行すると、出力はどれになりますか？",
+      "code": "fn main() {\n    let s = \"あいう\";\n    println!(\"{}\", s.len());\n}",
+      "choices": [
+        "3",
+        "9",
+        "6",
+        "コンパイルエラーになる"
+      ],
+      "correctIndex": 1,
+      "explanation": "Rustの文字列はUTF-8で、`len()` は文字数ではなく**バイト数**を返します。「あいう」は1文字3バイトなので、合計9です。\n\n文字数がほしいときは `s.chars().count()` で3になります。3と答えるのは、文字数とバイト数を混同した場合です。",
+      "sortOrder": 9,
+      "extra": {
+        "originalId": 61,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "基本文法・文字列",
+        "topicTitle": "文字列はUTF-8バイト列"
+      }
+    },
+    {
+      "id": "RS-010",
+      "categoryId": "rust",
+      "topicId": "11",
+      "groupId": "rust-g4",
+      "prompt": "次のRustコードをコンパイルして実行すると、出力はどれになりますか？",
+      "code": "fn main() {\n    let v = vec![10, 20, 30];\n    println!(\"{:?}\", v.get(5));\n}",
+      "choices": [
+        "None",
+        "実行時にpanicする",
+        "Some(0)",
+        "コンパイルエラーになる"
+      ],
+      "correctIndex": 0,
+      "explanation": "`v.get(5)` は範囲外でもpanicせず、`Option<&i32>` の `None` を返します。範囲外アクセスを「値がない」という形で扱えるのが `get` の利点です。\n\npanicするのは `v[5]` とインデックスで直接アクセスした場合です。`Some(0)` のような既定値が返ることもありません。",
+      "sortOrder": 10,
+      "extra": {
+        "originalId": 62,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "標準ライブラリ",
+        "topicTitle": "Optionを返すgetとHashMapのentry"
+      }
+    },
+    {
+      "id": "RS-011",
+      "categoryId": "rust",
+      "topicId": "12",
+      "groupId": "rust-g1",
+      "prompt": "次のRustコードをコンパイルすると、どうなりますか？",
+      "code": "enum Direction {\n    North,\n    South,\n}\n\nfn main() {\n    let d = Direction::North;\n    match d {\n        Direction::North => println!(\"N\"),\n    }\n}",
+      "choices": [
+        "`N` と表示される",
+        "網羅的でないためコンパイルエラー",
+        "実行時にpanicする",
+        "何も表示されない"
+      ],
+      "correctIndex": 1,
+      "explanation": "`match` は**網羅的**でなければならず、`South` の場合が書かれていないためコンパイルエラーになります。実行時に `North` しか来ないことは、コンパイラの判断材料になりません。\n\n残りの場合をまとめて扱うなら `_ => {}` を足します。将来バリアントが増えたときに漏れを検出できるのが網羅性チェックの利点です。",
+      "sortOrder": 11,
+      "extra": {
+        "originalId": 63,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "基本文法・文字列",
+        "topicTitle": "matchの網羅性"
+      }
+    },
+    {
+      "id": "RS-012",
+      "categoryId": "rust",
+      "topicId": "13",
+      "groupId": "rust-g4",
+      "prompt": "次のRustコードをコンパイルして実行すると、出力の順序はどれになりますか？",
+      "code": "fn main() {\n    let v = vec![1, 2, 3];\n    let iter = v.iter().map(|x| {\n        println!(\"map {}\", x);\n        x * 2\n    });\n    println!(\"before\");\n    let result: Vec<_> = iter.collect();\n    println!(\"{:?}\", result);\n}",
+      "choices": [
+        "map 1、map 2、map 3、before、[2, 4, 6]",
+        "before、[2, 4, 6]（mapの中は実行されない）",
+        "before、map 1、map 2、map 3、[2, 4, 6]",
+        "コンパイルエラーになる"
+      ],
+      "correctIndex": 2,
+      "explanation": "イテレータは**遅延評価**で、`map` を付けただけではクロージャは実行されません。`collect()` が要素を引っ張ったときに初めて `map` が動くため、`before` が先に表示されます。\n\n`map` の表示がまったく出ないわけではありません。`collect()` の時点で3要素分すべて実行されます。",
+      "sortOrder": 12,
+      "extra": {
+        "originalId": 64,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "標準ライブラリ",
+        "topicTitle": "イテレータの遅延評価"
+      }
+    },
+    {
+      "id": "RS-013",
+      "categoryId": "rust",
+      "topicId": "14",
+      "groupId": "rust-g4",
+      "prompt": "次のRustコードをコンパイルして実行すると、出力はどれになりますか？",
+      "code": "#[derive(Debug, Clone, PartialEq)]\nstruct Point {\n    x: i32,\n    y: i32,\n}\n\nfn main() {\n    let a = Point { x: 1, y: 2 };\n    let b = a.clone();\n    println!(\"{} {:?}\", a == b, a);\n}",
+      "choices": [
+        "true Point { x: 1, y: 2 }",
+        "`a` がムーブ済みでコンパイルエラー",
+        "false Point { x: 1, y: 2 }",
+        "true (1, 2)"
+      ],
+      "correctIndex": 0,
+      "explanation": "`derive` で `Debug`（`{:?}` 表示）、`Clone`（明示的コピー）、`PartialEq`（`==` 比較）の実装が自動生成されています。`clone()` は参照を取るので `a` はムーブされず、その後も使えます。\n\n表示形式はタプルの `(1, 2)` ではなく、構造体名付きの `Point { x: 1, y: 2 }` です。`b` は `a` と同じ値なので比較は `true` になります。",
+      "sortOrder": 13,
+      "extra": {
+        "originalId": 65,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "標準ライブラリ",
+        "topicTitle": "deriveで自動生成される実装"
+      }
+    },
+    {
+      "id": "RS-014",
+      "categoryId": "rust",
+      "topicId": "15",
+      "groupId": "rust-g7",
+      "prompt": "Rustで構造体をJSON文字列に変換する定番の方法はどれですか？",
+      "code": "",
+      "choices": [
+        "`#[derive(Debug)]` を付ければJSONになる",
+        "標準ライブラリの `std::json` を使う",
+        "`Display` を実装すれば自動でJSONになる",
+        "`serde` の `Serialize` をderiveし、`serde_json::to_string` を使う"
+      ],
+      "correctIndex": 3,
+      "explanation": "JSON対応は標準ライブラリにはなく、`serde` がデファクトスタンダードです。`Cargo.toml` に `serde = { version = \"1\", features = [\"derive\"] }` と `serde_json = \"1\"` を書き、構造体に `#[derive(Serialize)]` を付けて `serde_json::to_string` を使います。\n\n`Debug` 表示はJSON形式ではなく、`Display` を実装しても自動ではJSONになりません。`std::json` というモジュールも存在しません。",
+      "sortOrder": 14,
+      "extra": {
+        "originalId": 66,
+        "subcategory": "",
+        "chapter": "",
+        "groupName": "クレート・非同期",
+        "topicTitle": "serdeでJSONを扱う"
+      }
+    },
+    {
+      "id": "AZ-001",
+      "categoryId": "azure-az-900",
+      "topicId": "18",
+      "groupId": "azure-az-900-g1",
+      "prompt": "共同責任モデルにおいて、Microsoft 365のようなSaaSを利用する場合でも、利用者側の責任として残るものはどれですか？",
+      "code": "",
+      "choices": [
+        "物理サーバーの保守と交換",
+        "データとアクセス権の管理",
+        "ホストOSへのパッチ適用",
+        "データセンターの電源と冷却"
+      ],
+      "correctIndex": 1,
+      "explanation": "共同責任モデルでは、物理基盤・ホストOS・アプリケーション本体はMicrosoft側が管理しますが、**入れるデータと、誰にアクセスを許すか**はどのサービスモデルでも利用者の責任です。\n\n物理サーバーや電源・冷却はデータセンター側、ホストOSのパッチは基盤側の責任なので、SaaS利用者に残るものではありません。",
+      "sortOrder": 1,
+      "extra": {
+        "originalId": 1,
+        "subcategory": "クラウドコンピューティング／クラウドサービスの利点",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "クラウドモデルと共同責任モデル"
+      }
+    },
+    {
+      "id": "AZ-002",
+      "categoryId": "azure-az-900",
+      "topicId": "18",
+      "groupId": "azure-az-900-g1",
+      "prompt": "ハイブリッドクラウドの説明として最も適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "第三者プロバイダーの共有インフラだけを利用する形態",
+        "自組織専用の環境だけを自社で運用する形態",
+        "パブリッククラウドとプライベート環境を接続し、一体として運用する形態",
+        "複数のパブリッククラウドを同時に契約している状態"
+      ],
+      "correctIndex": 2,
+      "explanation": "ハイブリッドクラウドの要点は、パブリックとプライベートの**両方を持ち、接続して一体として運用する**ことです。共有インフラだけならパブリッククラウド、専用環境だけならプライベートクラウドです。\n\n複数のパブリッククラウドを使うだけでは、プライベート環境との連携がないためハイブリッドとは呼びません。",
+      "sortOrder": 2,
+      "extra": {
+        "originalId": 2,
+        "subcategory": "クラウドコンピューティング／クラウドサービスの利点",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "クラウドモデルと共同責任モデル"
+      }
+    },
+    {
+      "id": "AZ-003",
+      "categoryId": "azure-az-900",
+      "topicId": "18",
+      "groupId": "azure-az-900-g1",
+      "prompt": "Azure Virtual Machines（IaaS）で仮想マシンを運用する場合、ゲストOSへのセキュリティパッチ適用は誰の責任ですか？",
+      "code": "",
+      "choices": [
+        "常にMicrosoftが自動で適用する",
+        "利用者が適用する責任を持つ",
+        "パッチ適用自体が不要になる",
+        "ハードウェアメーカーが適用する"
+      ],
+      "correctIndex": 1,
+      "explanation": "IaaSでは物理サーバーや仮想化基盤はMicrosoft側ですが、**ゲストOSから上（OS・ミドルウェア・アプリ）は利用者**が管理します。そのためパッチ適用も利用者の責任です。\n\n「クラウドだから全部Microsoft」という理解はSaaS寄りの話で、IaaSでは成り立ちません。自動化ツールを使っても、責任自体は利用者に残ります。",
+      "sortOrder": 3,
+      "extra": {
+        "originalId": 3,
+        "subcategory": "クラウドコンピューティング／クラウドサービスの利点",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "クラウドモデルと共同責任モデル"
+      }
+    },
+    {
+      "id": "AZ-004",
+      "categoryId": "azure-az-900",
+      "topicId": "18",
+      "groupId": "azure-az-900-g1",
+      "prompt": "オンプレミスからクラウドへ移行した場合、支出の性質は一般にどう変わりますか？",
+      "code": "",
+      "choices": [
+        "OpEx（運用費）からCapEx（設備投資）へ変わる",
+        "CapEx（設備投資）から、使った分だけ払うOpEx（運用費）へ変わる",
+        "固定費だけになり、利用量と無関係になる",
+        "初期投資も運用費もかからなくなる"
+      ],
+      "correctIndex": 1,
+      "explanation": "オンプレミスでは先に設備を購入する**CapEx（設備投資）**が中心ですが、クラウドでは使った分だけ払う**OpEx（運用費）**が中心になります。\n\nただし利用量に応じて費用は変動するので「固定費だけ」にはならず、運用費そのものが消えるわけでもありません。",
+      "sortOrder": 4,
+      "extra": {
+        "originalId": 4,
+        "subcategory": "クラウドコンピューティング／クラウドサービスの利点",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "クラウドモデルと共同責任モデル"
+      }
+    },
+    {
+      "id": "AZ-005",
+      "categoryId": "azure-az-900",
+      "topicId": "18",
+      "groupId": "azure-az-900-g1",
+      "prompt": "需要の増減に合わせてリソースを自動で増減し、需要が落ち着けば縮小して元に戻す性質を何と呼びますか？",
+      "code": "",
+      "choices": [
+        "スケーラビリティ",
+        "弾力性（elasticity）",
+        "高可用性（high availability）",
+        "耐障害性（resiliency）"
+      ],
+      "correctIndex": 1,
+      "explanation": "**弾力性**は、需要に合わせて自動でスケールアウトし、不要になればスケールインして戻す性質です。「自動で増減して戻る」点が決め手です。\n\nスケーラビリティは増減できる能力そのものを指し、手動調整でも当てはまります。高可用性・耐障害性は障害時にも止まらない／復旧できる性質で、需要対応とは別概念です。",
+      "sortOrder": 5,
+      "extra": {
+        "originalId": 5,
+        "subcategory": "クラウドコンピューティング／クラウドサービスの利点",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "クラウドモデルと共同責任モデル"
+      }
+    },
+    {
+      "id": "AZ-006",
+      "categoryId": "azure-az-900",
+      "topicId": "18",
+      "groupId": "azure-az-900-g1",
+      "prompt": "需要に合わせて仮想マシンの台数を増減できますが、その調整は運用者が手動で行う構成です。この「増減できる能力」自体を主に何と呼びますか？",
+      "code": "",
+      "choices": [
+        "弾力性（elasticity）",
+        "スケーラビリティ",
+        "高可用性（high availability）",
+        "災害復旧"
+      ],
+      "correctIndex": 1,
+      "explanation": "台数を増減して需要に対応できる**能力そのもの**がスケーラビリティです。手動でも増減できれば当てはまります。\n\n弾力性は、その増減を需要に合わせて自動で行い、落ち着いたら縮小まで行う運用を指します。高可用性と災害復旧は障害への備えの概念です。",
+      "sortOrder": 6,
+      "extra": {
+        "originalId": 52,
+        "subcategory": "クラウドコンピューティング／クラウドサービスの利点",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "クラウドモデルと共同責任モデル"
+      }
+    },
+    {
+      "id": "AZ-007",
+      "categoryId": "azure-az-900",
+      "topicId": "21",
+      "groupId": "azure-az-900-g1",
+      "prompt": "Microsoft公式のサービスモデル分類で、次のうちIaaSに分類されるものはどれですか？",
+      "code": "",
+      "choices": [
+        "Azure App Service",
+        "Azure Virtual Machines",
+        "Microsoft 365",
+        "Azure SQL Database"
+      ],
+      "correctIndex": 1,
+      "explanation": "仮想マシンは、OSから上を利用者が管理する**IaaS**です。判断基準は「OS・ミドルウェアを自分で管理するか」です。\n\nApp ServiceとAzure SQL Databaseは基盤がマネージドなPaaS、Microsoft 365は完成したアプリを使うSaaSです。",
+      "sortOrder": 7,
+      "extra": {
+        "originalId": 14,
+        "subcategory": "クラウドサービスの種類",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "IaaS・PaaS・SaaSの見分け方"
+      }
+    },
+    {
+      "id": "AZ-008",
+      "categoryId": "azure-az-900",
+      "topicId": "21",
+      "groupId": "azure-az-900-g1",
+      "prompt": "Microsoft公式のサービスモデル分類で、次のうちPaaSに分類されるものはどれですか？",
+      "code": "",
+      "choices": [
+        "Azure Virtual Machines",
+        "仮想ネットワーク",
+        "Azure App Service",
+        "Microsoft 365"
+      ],
+      "correctIndex": 2,
+      "explanation": "App Serviceは、OSやランタイムの管理をMicrosoftに任せて自分のWebアプリを載せる**PaaS**です。渡されるのは完成品ではなく、アプリを作るための土台です。\n\nVMと仮想ネットワークは基盤を自分で組むIaaS、Microsoft 365は完成したアプリそのものを使うSaaSです。",
+      "sortOrder": 8,
+      "extra": {
+        "originalId": 15,
+        "subcategory": "クラウドサービスの種類",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "IaaS・PaaS・SaaSの見分け方"
+      }
+    },
+    {
+      "id": "AZ-009",
+      "categoryId": "azure-az-900",
+      "topicId": "21",
+      "groupId": "azure-az-900-g1",
+      "prompt": "データベースの利用形態として、(1) Azure SQL Databaseを使う場合と、(2) Azureの仮想マシンを借りて、その上に自分でSQL Serverをインストールして運用する場合を比べます。サービスモデルの分類として正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "(1)も(2)もPaaS（データベースの基盤までMicrosoftが管理する形態）",
+        "(1)はPaaS、(2)はIaaS（借りた仮想マシンの上に自分で構築・運用する形態）",
+        "(1)はIaaS、(2)はPaaS（SQL Serverがマネージドサービスとして提供される形態）",
+        "(1)も(2)もSaaS（完成したアプリケーションをそのまま使う形態）"
+      ],
+      "correctIndex": 1,
+      "explanation": "まず前提として、**SQL Serverというソフトウェア自体がクラウドサービスなのではありません**。(2)でIaaSと呼ぶのは、借りているAzureの仮想マシンというインフラと、その上にOSやSQL Serverを自分で構築・運用する形態全体のことです。Microsoftもこの形態を「SQL Server on Azure Virtual Machines」というIaaSの提供形態として扱います。\n\n判断は2段階です。まず**OSやミドルウェアを自分で管理するか**を見ます。(2)はOSのパッチやSQL Serverの設定まで自分で行うためIaaSの形態です。次に、渡されるものが**完成したアプリか、アプリを作るための部品・土台か**を見ます。(1)のAzure SQL DatabaseはOSもDBエンジンもMicrosoftが管理しますが、テーブルを設計し自分のアプリから接続して初めて使える「部品」なので、完成品を使うSaaSではなくPaaSです。\n\n「どちらもデータベースだから同じ分類」にはなりません。分類の対象は製品名ではなく、誰がどこまで管理するかという提供形態です。",
+      "sortOrder": 9,
+      "extra": {
+        "originalId": 16,
+        "subcategory": "クラウドサービスの種類",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "IaaS・PaaS・SaaSの見分け方"
+      }
+    },
+    {
+      "id": "AZ-010",
+      "categoryId": "azure-az-900",
+      "topicId": "21",
+      "groupId": "azure-az-900-g1",
+      "prompt": "Azure Functionsの説明として最も適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "完成した業務アプリをそのまま使うSaaS",
+        "イベント駆動のサーバーレス実行基盤で、PaaSの一形態として扱われる",
+        "仮想マシンの台数を手動で増減するIaaS",
+        "オンプレミスのサーバーをAzureへ移行するツール"
+      ],
+      "correctIndex": 1,
+      "explanation": "Functionsは、イベントをきっかけにコードを実行する**サーバーレス**の基盤で、サーバーの管理はMicrosoft側、利用者はコードとデータに集中します。そのためPaaSの一形態として扱われます。\n\n「サーバーが見えない＝SaaS」ではありません。完成したアプリが渡されるわけではなく、自分のコードを載せる土台だからです。移行ツールはAzure Migrateの役割です。",
+      "sortOrder": 10,
+      "extra": {
+        "originalId": 17,
+        "subcategory": "クラウドサービスの種類",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "IaaS・PaaS・SaaSの見分け方"
+      }
+    },
+    {
+      "id": "AZ-011",
+      "categoryId": "azure-az-900",
+      "topicId": "21",
+      "groupId": "azure-az-900-g1",
+      "prompt": "Microsoft公式のサービスモデル分類で、次のうちSaaSに分類されるものはどれですか？",
+      "code": "",
+      "choices": [
+        "Azure App Service",
+        "Azure Kubernetes Service",
+        "Microsoft 365",
+        "Azure Virtual Machines"
+      ],
+      "correctIndex": 2,
+      "explanation": "Microsoft 365は、WordやExcelなど**完成したアプリケーションそのもの**を使うためSaaSです。利用者はアプリを作るのではなく、そのまま使います。\n\nApp ServiceとAKSは自分のアプリを載せる土台（PaaS）、VMはOSから自分で管理するIaaSです。",
+      "sortOrder": 11,
+      "extra": {
+        "originalId": 18,
+        "subcategory": "クラウドサービスの種類",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "IaaS・PaaS・SaaSの見分け方"
+      }
+    },
+    {
+      "id": "AZ-012",
+      "categoryId": "azure-az-900",
+      "topicId": "21",
+      "groupId": "azure-az-900-g1",
+      "prompt": "PaaSを利用する場合、利用者が主に管理するものはどれですか？",
+      "code": "",
+      "choices": [
+        "物理サーバーと仮想化基盤",
+        "OSとランタイムのパッチ適用",
+        "アプリケーションとデータ",
+        "データセンターの電源と冷却"
+      ],
+      "correctIndex": 2,
+      "explanation": "PaaSでは実行基盤まで提供されるため、利用者の管理範囲は**アプリケーションとデータ**が中心です。\n\n物理基盤・電源・冷却はもちろん、OSやランタイムのパッチも提供者側です。OSのパッチが利用者に残るのはIaaSの場合です。",
+      "sortOrder": 12,
+      "extra": {
+        "originalId": 19,
+        "subcategory": "クラウドサービスの種類",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "IaaS・PaaS・SaaSの見分け方"
+      }
+    },
+    {
+      "id": "AZ-013",
+      "categoryId": "azure-az-900",
+      "topicId": "19",
+      "groupId": "azure-az-900-g2",
+      "prompt": "可用性ゾーン（Availability Zone）の説明として正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "別リージョンにあるバックアップ専用の施設",
+        "同一リージョン内で、電源・冷却・ネットワークが独立した物理的に分離された施設群",
+        "1つのデータセンター内でラックを分散する仕組み",
+        "世界中のリージョンをまとめた管理単位"
+      ],
+      "correctIndex": 1,
+      "explanation": "可用性ゾーンは**同一リージョン内**で物理的に分離された施設群で、電源・冷却・ネットワークが独立しています。対応リージョンでは通常3ゾーンあります。\n\n別リージョンとの組み合わせはリージョンペア、同一データセンター内のラック分散は可用性セットです。管理単位ではありません。",
+      "sortOrder": 13,
+      "extra": {
+        "originalId": 6,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リージョン・可用性ゾーン・リージョンペア"
+      }
+    },
+    {
+      "id": "AZ-014",
+      "categoryId": "azure-az-900",
+      "topicId": "19",
+      "groupId": "azure-az-900-g2",
+      "prompt": "リージョンペアの主な役割として適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "同一地理内の2リージョンを組み合わせ、データ複製先や計画メンテナンスの順序付けに使う",
+        "2つのサブスクリプションの請求を1つにまとめる",
+        "1台の仮想マシンを2リージョンで同時に実行する",
+        "リージョン内の可用性ゾーンの数を2倍にする"
+      ],
+      "correctIndex": 0,
+      "explanation": "リージョンペアは同一地理（ジオ）内の2リージョンの組み合わせで、GRSなどの**複製先**や、両リージョンで同時に計画メンテナンスを行わないための順序付けに使われます。\n\n請求をまとめるのはサブスクリプションや管理グループの話で、VMを2リージョンで同時実行する仕組みでもありません。",
+      "sortOrder": 14,
+      "extra": {
+        "originalId": 7,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リージョン・可用性ゾーン・リージョンペア"
+      }
+    },
+    {
+      "id": "AZ-015",
+      "categoryId": "azure-az-900",
+      "topicId": "19",
+      "groupId": "azure-az-900-g2",
+      "prompt": "可用性セットと可用性ゾーンの違いとして正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "可用性セットは別リージョンへの分散、可用性ゾーンは同一データセンター内の分散である",
+        "可用性セットは同一データセンター内のラック単位の分散、可用性ゾーンは施設単位の分離である",
+        "どちらも課金の単位を決めるための仕組みである",
+        "可用性ゾーンは仮想マシンにしか使えない仕組みである"
+      ],
+      "correctIndex": 1,
+      "explanation": "可用性セットは同一データセンター内で障害ドメイン（ラック単位）や更新ドメインにVMを分散します。一方、可用性ゾーンは電源・冷却まで独立した**施設単位**の分離です。\n\n分散の範囲が広いのは可用性ゾーンのほうですが、別リージョンまで広がるわけではありません。ゾーン冗長はストレージなどVM以外にも使えます。",
+      "sortOrder": 15,
+      "extra": {
+        "originalId": 8,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リージョン・可用性ゾーン・リージョンペア"
+      }
+    },
+    {
+      "id": "AZ-016",
+      "categoryId": "azure-az-900",
+      "topicId": "19",
+      "groupId": "azure-az-900-g2",
+      "prompt": "サービスをゾーン冗長構成にすることで、主に耐えられるようになる障害はどれですか？",
+      "code": "",
+      "choices": [
+        "リージョン全体に及ぶ災害",
+        "1つの可用性ゾーン（データセンター施設）の障害",
+        "サブスクリプションの誤削除",
+        "アプリケーションのバグによる停止"
+      ],
+      "correctIndex": 1,
+      "explanation": "ゾーン冗長は同一リージョン内の複数ゾーンへ分散するため、**1施設の障害**に耐えられます。\n\nリージョン全体の災害にはペアリージョンへの複製など別の備えが必要です。誤削除やバグは、冗長化してもそのまま複製・再現されてしまうため防げません。",
+      "sortOrder": 16,
+      "extra": {
+        "originalId": 9,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リージョン・可用性ゾーン・リージョンペア"
+      }
+    },
+    {
+      "id": "AZ-017",
+      "categoryId": "azure-az-900",
+      "topicId": "20",
+      "groupId": "azure-az-900-g2",
+      "prompt": "Azureのリソース階層を、上位から下位へ正しく並べたものはどれですか？",
+      "code": "",
+      "choices": [
+        "サブスクリプション ＞ 管理グループ ＞ リソース ＞ リソースグループ",
+        "管理グループ ＞ サブスクリプション ＞ リソースグループ ＞ リソース",
+        "リソースグループ ＞ 管理グループ ＞ サブスクリプション ＞ リソース",
+        "管理グループ ＞ リソースグループ ＞ サブスクリプション ＞ リソース"
+      ],
+      "correctIndex": 1,
+      "explanation": "管理グループが複数のサブスクリプションを束ね、サブスクリプションの中にリソースグループ、その中にVMやストレージなどのリソースがあります。\n\nリソースグループはサブスクリプションの**内側**にある点が間違えやすいところです。",
+      "sortOrder": 17,
+      "extra": {
+        "originalId": 10,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リソース階層：管理グループからリソースまで"
+      }
+    },
+    {
+      "id": "AZ-018",
+      "categoryId": "azure-az-900",
+      "topicId": "20",
+      "groupId": "azure-az-900-g2",
+      "prompt": "サブスクリプションの役割として最も適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "課金とアクセスの境界になる単位",
+        "物理的なデータセンターの区画",
+        "仮想ネットワーク内のサブネット",
+        "タグによる分類の単位"
+      ],
+      "correctIndex": 0,
+      "explanation": "サブスクリプションは**課金とアクセスの境界**です。請求はサブスクリプション単位でまとまり、アクセス権もこの範囲で管理できます。\n\nリソースグループは論理的なまとめで課金単位ではなく、サブネットやタグはネットワーク・分類の仕組みで境界ではありません。",
+      "sortOrder": 18,
+      "extra": {
+        "originalId": 11,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リソース階層：管理グループからリソースまで"
+      }
+    },
+    {
+      "id": "AZ-019",
+      "categoryId": "azure-az-900",
+      "topicId": "20",
+      "groupId": "azure-az-900-g2",
+      "prompt": "リソースグループについて正しい説明はどれですか？",
+      "code": "",
+      "choices": [
+        "中身のリソースはすべて同じリージョンになければならない",
+        "1つのリソースは同時に複数のリソースグループに属せる",
+        "論理的なコンテナであり、中身が別リージョンでもよく、削除すると中身も削除される",
+        "課金の単位であり、請求書がリソースグループごとに発行される"
+      ],
+      "correctIndex": 2,
+      "explanation": "リソースグループは物理的な場所ではなく**論理的なコンテナ**です。中身のリソースは別リージョンにあっても構いませんが、1リソースが属せるのは1グループだけです。\n\nグループを削除すると中身も削除されます。課金の単位はサブスクリプションで、リソースグループごとには請求されません。",
+      "sortOrder": 19,
+      "extra": {
+        "originalId": 12,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リソース階層：管理グループからリソースまで"
+      }
+    },
+    {
+      "id": "AZ-020",
+      "categoryId": "azure-az-900",
+      "topicId": "20",
+      "groupId": "azure-az-900-g2",
+      "prompt": "管理グループのスコープにAzure PolicyやRBACの割り当てを行った場合、どうなりますか？",
+      "code": "",
+      "choices": [
+        "管理グループ自体にだけ適用され、配下には影響しない",
+        "配下のサブスクリプションやリソースグループへ継承される",
+        "最も下位のリソースにだけ適用される",
+        "割り当てを行った人のアカウントにだけ適用される"
+      ],
+      "correctIndex": 1,
+      "explanation": "PolicyやRBACの割り当ては、上位スコープから下位へ**継承**されます。だから管理グループで統制すると配下のサブスクリプション全体に効きます。\n\n逆に、下位で割り当てたものが上位へ広がることはありません。",
+      "sortOrder": 20,
+      "extra": {
+        "originalId": 13,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リソース階層：管理グループからリソースまで"
+      }
+    },
+    {
+      "id": "AZ-021",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "ExpressRouteの最大の特徴はどれですか？",
+      "code": "",
+      "choices": [
+        "インターネット経由で暗号化トンネルを作ること",
+        "インターネットを通らない専用線でAzureへ接続すること",
+        "仮想ネットワーク内の通信を暗号化すること",
+        "DNSの名前解決をホスティングすること"
+      ],
+      "correctIndex": 1,
+      "explanation": "ExpressRouteは接続プロバイダーを介した**専用線接続**で、通信がインターネットを通りません。これがVPNとの最大の違いです。\n\nインターネット経由の暗号化トンネルはVPN Gateway、名前解決はAzure DNSの役割です。",
+      "sortOrder": 21,
+      "extra": {
+        "originalId": 20,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-022",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "VPN Gatewayの説明として正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "専用線で接続し、インターネットを通らない",
+        "インターネット経由で暗号化されたトンネル接続を行う",
+        "サブネット単位のファイアウォール規則を設定する",
+        "HTTPトラフィックを分散し、WAFも付けられる"
+      ],
+      "correctIndex": 1,
+      "explanation": "VPN Gatewayは**インターネット経由**で暗号化トンネルを張る接続方式です。暗号化はされますが、経路自体はインターネットを通ります。\n\n専用線はExpressRoute、ファイアウォール規則はNSG、HTTP分散とWAFはApplication Gatewayです。",
+      "sortOrder": 22,
+      "extra": {
+        "originalId": 21,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-023",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "オンプレミスとAzureの間を、インターネットを通さずにプライベート接続したい場合に使うものはどれですか？",
+      "code": "",
+      "choices": [
+        "VPN Gateway",
+        "ExpressRoute",
+        "Azure Load Balancer",
+        "ネットワークセキュリティグループ（NSG）"
+      ],
+      "correctIndex": 1,
+      "explanation": "要件が「インターネットを通らないこと」なら、専用線の**ExpressRoute**が正解です。\n\nVPN Gatewayは暗号化されるとはいえインターネット経由なので、この要件を満たしません。Load Balancerは負荷分散、NSGは通信規則で、接続方式そのものではありません。この「通る／通らない」が最頻出の判断基準です。",
+      "sortOrder": 23,
+      "extra": {
+        "originalId": 22,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-024",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "ネットワークセキュリティグループ（NSG）の役割はどれですか？",
+      "code": "",
+      "choices": [
+        "サブネットやNIC単位で通信を許可・拒否するファイアウォール規則",
+        "ドメイン名をIPアドレスへ変換する名前解決",
+        "仮想マシンの台数を自動で増減する仕組み",
+        "リージョン間を専用線でつなぐ接続方式"
+      ],
+      "correctIndex": 0,
+      "explanation": "NSGはサブネットやNIC（ネットワークインターフェース）単位で、通信の許可・拒否を決める**ファイアウォール規則**です。\n\n名前解決はAzure DNS、台数の自動増減は仮想マシンスケールセット、専用線はExpressRouteの役割です。",
+      "sortOrder": 24,
+      "extra": {
+        "originalId": 23,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-025",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "Azure Load BalancerとApplication Gatewayの違いとして正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "Load BalancerはL7（HTTP）、Application GatewayはL4で動作する",
+        "Load BalancerはL4、Application GatewayはL7（HTTP）でWAFも付けられる",
+        "どちらもDNSのホスティングサービスである",
+        "Application Gatewayは仮想マシンの作成専用である"
+      ],
+      "correctIndex": 1,
+      "explanation": "Load Balancerは**L4（TCP/UDP）**、Application Gatewayは**L7（HTTP）**で動作し、URLベースの振り分けやWAF（Webアプリケーションファイアウォール）が使えます。\n\n層を逆に覚えるのが典型的な誤りです。HTTPの中身を見て振り分けるのはApplication Gatewayのほうです。",
+      "sortOrder": 25,
+      "extra": {
+        "originalId": 24,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-026",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "AKSとACIの使い分けとして適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "AKSはマネージドKubernetes、ACIは単一コンテナを素早く実行するのに向く",
+        "AKSは単一コンテナ専用、ACIはKubernetesクラスター全体を管理する",
+        "どちらも仮想マシンのバックアップサービスである",
+        "ACIはオンプレミス専用で、Azureでは使えない"
+      ],
+      "correctIndex": 0,
+      "explanation": "AKS（Azure Kubernetes Service）は**マネージドKubernetes**で、本格的なコンテナ運用向けです。ACI（Azure Container Instances）はクラスターを用意せず単一コンテナを素早く実行するのに向きます。\n\n役割を逆にした選択肢が誤りで、どちらもAzure上のコンテナサービスです。",
+      "sortOrder": 26,
+      "extra": {
+        "originalId": 25,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-027",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "アクセス増加時に仮想マシンを自動で増やし、落ち着いたら自動で減らす構成は、どの概念の例ですか？",
+      "code": "",
+      "choices": [
+        "高可用性",
+        "弾力性（elasticity）",
+        "災害復旧",
+        "多層防御"
+      ],
+      "correctIndex": 1,
+      "explanation": "仮想マシンスケールセットの自動スケールは、需要に合わせて自動で増減し不要な分を縮小する**弾力性**の典型例です。\n\n高可用性・災害復旧は障害への備え、多層防御はセキュリティの考え方で、需要対応の概念ではありません。",
+      "sortOrder": 27,
+      "extra": {
+        "originalId": 26,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-028",
+      "categoryId": "azure-az-900",
+      "topicId": "25",
+      "groupId": "azure-az-900-g2",
+      "prompt": "ペアリージョンへデータをコピーし、フェールオーバーしていない通常時でもセカンダリ側を読み取れる冗長性オプションはどれですか？",
+      "code": "",
+      "choices": [
+        "LRS",
+        "ZRS",
+        "GRS",
+        "RA-GRS"
+      ],
+      "correctIndex": 3,
+      "explanation": "ペアリージョンへコピーするのはGRS系で、**RA-（Read Access）付き**だと通常時もセカンダリ側を読み取れます。\n\nGRSはコピー先は同じでも通常時は読めません。ZRSは同一リージョン内のゾーン間、LRSは同一データセンター内のコピーです。",
+      "sortOrder": 28,
+      "extra": {
+        "originalId": 38,
+        "subcategory": "ストレージサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）"
+      }
+    },
+    {
+      "id": "AZ-029",
+      "categoryId": "azure-az-900",
+      "topicId": "25",
+      "groupId": "azure-az-900-g2",
+      "prompt": "ZRS（ゾーン冗長ストレージ）では、データはどこへコピーされますか？",
+      "code": "",
+      "choices": [
+        "同一データセンター内の別ラック",
+        "同一リージョン内の3つの可用性ゾーン",
+        "ペアリージョンのデータセンター",
+        "オンプレミスのファイルサーバー"
+      ],
+      "correctIndex": 1,
+      "explanation": "ZRSは**同一リージョン内の3つの可用性ゾーン**へ同期コピーします。施設単位の障害に耐えられます。\n\nペアリージョンまでコピーするのはGRS系、同一データセンター内にとどまるのはLRSです。",
+      "sortOrder": 29,
+      "extra": {
+        "originalId": 39,
+        "subcategory": "ストレージサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）"
+      }
+    },
+    {
+      "id": "AZ-030",
+      "categoryId": "azure-az-900",
+      "topicId": "25",
+      "groupId": "azure-az-900-g2",
+      "prompt": "GRS（geo冗長ストレージ）のセカンダリ側について、正しい説明はどれですか？",
+      "code": "",
+      "choices": [
+        "通常時も自由に読み書きできる",
+        "通常時は読み取れず、読めるのはRA-付きの場合である",
+        "プライマリと同時に書き込みを受け付ける",
+        "コピーは同期的に行われ、遅延はゼロである"
+      ],
+      "correctIndex": 1,
+      "explanation": "GRSはペアリージョンへ**非同期**コピーしますが、セカンダリは通常時には読み取れません。フェールオーバーして初めて使えるようになります。\n\n通常時も読みたい場合はRA-GRS／RA-GZRSを選びます。書き込みはプライマリ側だけが受け付けます。",
+      "sortOrder": 30,
+      "extra": {
+        "originalId": 40,
+        "subcategory": "ストレージサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）"
+      }
+    },
+    {
+      "id": "AZ-031",
+      "categoryId": "azure-az-900",
+      "topicId": "25",
+      "groupId": "azure-az-900-g2",
+      "prompt": "GZRSの説明として正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "同一データセンター内に3コピーを保持する",
+        "プライマリ側でゾーン冗長にし、さらにペアリージョンへもコピーする",
+        "ペアリージョンへのコピーだけを行い、ゾーン冗長はしない",
+        "コピーを一切行わず、単一の場所にだけ保存する"
+      ],
+      "correctIndex": 1,
+      "explanation": "GZRSは**ZRS（ゾーン冗長）＋GRS（ペアリージョンへのコピー）**の組み合わせで、施設障害とリージョン障害の両方に備えます。\n\nセカンダリも通常時に読みたい場合はRA-GZRSです。同一データセンター内の3コピーはLRSの説明です。",
+      "sortOrder": 31,
+      "extra": {
+        "originalId": 41,
+        "subcategory": "ストレージサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）"
+      }
+    },
+    {
+      "id": "AZ-032",
+      "categoryId": "azure-az-900",
+      "topicId": "25",
+      "groupId": "azure-az-900-g2",
+      "prompt": "LRS（ローカル冗長ストレージ）の説明として正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "同一リージョンの3ゾーンへコピーする",
+        "同一データセンター内に3コピーを保持する",
+        "ペアリージョンへ非同期コピーする",
+        "世界中のリージョンへコピーする"
+      ],
+      "correctIndex": 1,
+      "explanation": "LRSは**同一データセンター内の3コピー**で、冗長性の範囲が最も狭いオプションです。ディスク障害などには耐えますが、施設全体の障害には耐えられません。\n\nゾーン単位の障害にはZRS、リージョン単位にはGRS系が必要です。",
+      "sortOrder": 32,
+      "extra": {
+        "originalId": 42,
+        "subcategory": "ストレージサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）"
+      }
+    },
+    {
+      "id": "AZ-033",
+      "categoryId": "azure-az-900",
+      "topicId": "25",
+      "groupId": "azure-az-900-g2",
+      "prompt": "SMB/NFSでマウントできるファイル共有を提供するストレージサービスはどれですか？",
+      "code": "",
+      "choices": [
+        "Blob Storage",
+        "Azure Files",
+        "Queue Storage",
+        "Table Storage"
+      ],
+      "correctIndex": 1,
+      "explanation": "**Azure Files**はSMB/NFSプロトコルでマウントできるファイル共有です。既存のファイルサーバーの置き換えに使われます。\n\nBlobはオブジェクトストレージ、Queueはメッセージキュー、TableはNoSQLのキー値ストアで、ファイル共有ではありません。",
+      "sortOrder": 33,
+      "extra": {
+        "originalId": 43,
+        "subcategory": "ストレージサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）"
+      }
+    },
+    {
+      "id": "AZ-034",
+      "categoryId": "azure-az-900",
+      "topicId": "25",
+      "groupId": "azure-az-900-g2",
+      "prompt": "Blob StorageのArchiveアクセス層の特徴として正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "保存料金が最も高く、即時に読み取れる",
+        "保存料金は安いが、取り出し（リハイドレート）に時間がかかり即時アクセスできない",
+        "頻繁にアクセスするデータ向けの層である",
+        "冗長性オプションの一種である"
+      ],
+      "correctIndex": 1,
+      "explanation": "アクセス層はHot／Cool／Cold／Archiveの順に保存料金が安くなり、取り出しは高く遅くなります。Archiveはオフライン扱いで、読む前に**リハイドレート**（オンライン層への復元）が必要です。\n\n頻繁にアクセスするデータ向けなのはHot層で、アクセス層と冗長性オプションは別の概念です。",
+      "sortOrder": 34,
+      "extra": {
+        "originalId": 44,
+        "subcategory": "ストレージサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）"
+      }
+    },
+    {
+      "id": "AZ-035",
+      "categoryId": "azure-az-900",
+      "topicId": "24",
+      "groupId": "azure-az-900-g2",
+      "prompt": "Microsoft Entra IDの主な役割はどれですか？",
+      "code": "",
+      "choices": [
+        "ID管理と認証の基盤で、SSOやMFAを提供する",
+        "仮想ネットワークの通信規則を設定する",
+        "ストレージの冗長性を決める",
+        "コストの見積もりを行う"
+      ],
+      "correctIndex": 0,
+      "explanation": "Entra ID（旧Azure AD）は**ID管理と認証**の基盤で、SSO（シングルサインオン）やMFA（多要素認証）を提供します。\n\nオンプレミスのActive Directoryとは別物である点も押さえておきましょう。通信規則はNSG、見積もりは料金計算ツールの役割です。",
+      "sortOrder": 35,
+      "extra": {
+        "originalId": 33,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）"
+      }
+    },
+    {
+      "id": "AZ-036",
+      "categoryId": "azure-az-900",
+      "topicId": "24",
+      "groupId": "azure-az-900-g2",
+      "prompt": "RBAC（ロールベースのアクセス制御）が決めるものはどれですか？",
+      "code": "",
+      "choices": [
+        "リソースを作成できるリージョン",
+        "誰が・何を・どのスコープでできるか",
+        "データの保存期間",
+        "仮想マシンのサイズ"
+      ],
+      "correctIndex": 1,
+      "explanation": "RBACは認可の仕組みで、「**誰が・何を・どのスコープで**」できるかをロールで割り当てます。\n\nリージョン制限のようなリソース状態の統制はAzure Policyの担当で、RBACとは役割が違います。",
+      "sortOrder": 36,
+      "extra": {
+        "originalId": 34,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）"
+      }
+    },
+    {
+      "id": "AZ-037",
+      "categoryId": "azure-az-900",
+      "topicId": "24",
+      "groupId": "azure-az-900-g2",
+      "prompt": "条件付きアクセス（Conditional Access）の説明として適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "場所・デバイス・リスクなどの条件に応じて、アクセスを許可／ブロック／MFA要求する",
+        "リソースの作成場所をリージョンで制限する",
+        "通信量に応じて自動でスケールする",
+        "削除できないようにリソースをロックする"
+      ],
+      "correctIndex": 0,
+      "explanation": "条件付きアクセスはEntra IDの機能で、場所・デバイスの状態・サインインリスクなどのシグナルを見て、許可／ブロック／MFA要求を判断します。\n\nリージョン制限はAzure Policy、削除防止はリソースロックで、アクセス判断の仕組みではありません。",
+      "sortOrder": 37,
+      "extra": {
+        "originalId": 35,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）"
+      }
+    },
+    {
+      "id": "AZ-038",
+      "categoryId": "azure-az-900",
+      "topicId": "24",
+      "groupId": "azure-az-900-g2",
+      "prompt": "「特定リージョン以外へのリソース作成を禁止したい」場合に使うものはどれですか？",
+      "code": "",
+      "choices": [
+        "RBAC",
+        "Azure Policy",
+        "条件付きアクセス",
+        "リソースロック"
+      ],
+      "correctIndex": 1,
+      "explanation": "判断基準は、**権限の話か、リソース状態の話か**です。RBACは「誰が何をできるか」、Azure Policyは「リソースがどういう状態でなければならないか」を統制します。リージョン制限は状態の統制なのでPolicyです。\n\n条件付きアクセスはサインインの判断、リソースロックは削除・変更の防止で、作成場所の制限には使えません。",
+      "sortOrder": 38,
+      "extra": {
+        "originalId": 36,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）"
+      }
+    },
+    {
+      "id": "AZ-039",
+      "categoryId": "azure-az-900",
+      "topicId": "24",
+      "groupId": "azure-az-900-g2",
+      "prompt": "Zero Trustの基本原則として正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "社内ネットワークからのアクセスは常に信頼する",
+        "決して信頼せず、常に検証する",
+        "一度認証したら再検証は不要である",
+        "ファイアウォールの内側は安全とみなす"
+      ],
+      "correctIndex": 1,
+      "explanation": "Zero Trustは「**決して信頼せず、常に検証する**」原則です。ネットワークの内側・外側で信頼を分けず、アクセスのたびにIDやデバイスを検証します。\n\n「内側は安全」とみなすのは、Zero Trustが置き換えようとしている従来型の境界防御の考え方です。",
+      "sortOrder": 39,
+      "extra": {
+        "originalId": 37,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）"
+      }
+    },
+    {
+      "id": "AZ-040",
+      "categoryId": "azure-az-900",
+      "topicId": "23",
+      "groupId": "azure-az-900-g3",
+      "prompt": "これから使うAzureサービスの月額利用料を見積もるツールはどれですか？",
+      "code": "",
+      "choices": [
+        "TCO計算ツール",
+        "料金計算ツール（Pricing Calculator）",
+        "Microsoft Cost Management",
+        "Azure Advisor"
+      ],
+      "correctIndex": 1,
+      "explanation": "**料金計算ツール**は、構成を選んでAzure利用料を見積もるためのツールです。\n\nTCO計算ツールはオンプレミスとの総所有コスト比較、Cost Managementは実際の支出の分析、Advisorは改善の推奨事項です。「見積もり／移行前比較／実績管理」の区別が要点です。",
+      "sortOrder": 40,
+      "extra": {
+        "originalId": 27,
+        "subcategory": "コスト管理",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "料金・SLA・コスト管理"
+      }
+    },
+    {
+      "id": "AZ-041",
+      "categoryId": "azure-az-900",
+      "topicId": "23",
+      "groupId": "azure-az-900-g3",
+      "prompt": "オンプレミス運用とAzure移行後の総所有コストを比較するツールはどれですか？",
+      "code": "",
+      "choices": [
+        "料金計算ツール（Pricing Calculator）",
+        "Azure Monitor",
+        "TCO計算ツール",
+        "Microsoft Cost Management"
+      ],
+      "correctIndex": 2,
+      "explanation": "**TCO（総所有コスト）計算ツール**は、移行前にオンプレミスとAzureのコストを比較するためのツールです。\n\n料金計算ツールはAzure利用料そのものの見積もり、Cost Managementは移行後の実績管理です。役割を逆にしないことがポイントです。",
+      "sortOrder": 41,
+      "extra": {
+        "originalId": 28,
+        "subcategory": "コスト管理",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "料金・SLA・コスト管理"
+      }
+    },
+    {
+      "id": "AZ-042",
+      "categoryId": "azure-az-900",
+      "topicId": "23",
+      "groupId": "azure-az-900-g3",
+      "prompt": "実際のAzure支出を分析し、予算を設定してアラートを受け取るために使うものはどれですか？",
+      "code": "",
+      "choices": [
+        "TCO計算ツール",
+        "Microsoft Cost Management",
+        "料金計算ツール（Pricing Calculator）",
+        "Azure Policy"
+      ],
+      "correctIndex": 1,
+      "explanation": "**Microsoft Cost Management**は、実際の支出の分析・予算設定・アラートを担います。\n\nTCO計算ツールと料金計算ツールはどちらも事前の見積もり・比較用で、実績の管理はできません。Azure Policyはリソース状態の統制です。",
+      "sortOrder": 42,
+      "extra": {
+        "originalId": 29,
+        "subcategory": "コスト管理",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "料金・SLA・コスト管理"
+      }
+    },
+    {
+      "id": "AZ-043",
+      "categoryId": "azure-az-900",
+      "topicId": "23",
+      "groupId": "azure-az-900-g3",
+      "prompt": "部門ごとにAzureコストを把握する方法として適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "リソースに部門タグを付け、Microsoft Cost Managementでタグ別に集計する",
+        "TCO計算ツールで部門ごとの請求書を発行する",
+        "リソースロックで部門ごとに削除を禁止する",
+        "Azure Policyで部門名をリージョン名に変える"
+      ],
+      "correctIndex": 0,
+      "explanation": "リソースに `department: sales` のような**タグ**を付け、Cost Managementでタグ別に集計すると部門ごとのコストが見えます。\n\nTCO計算ツールは移行前の比較用で請求書は発行できません。リソースロックは削除防止、Policyは状態の統制で、コスト集計の仕組みではありません。",
+      "sortOrder": 43,
+      "extra": {
+        "originalId": 30,
+        "subcategory": "コスト管理",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "料金・SLA・コスト管理"
+      }
+    },
+    {
+      "id": "AZ-044",
+      "categoryId": "azure-az-900",
+      "topicId": "23",
+      "groupId": "azure-az-900-g3",
+      "prompt": "SLAが99.9%のサービスを2つ直列につないで使います（どちらか一方が止まると全体が止まります）。全体の複合SLAはおよそ何%ですか？",
+      "code": "",
+      "choices": [
+        "99.9%",
+        "約99.8%",
+        "約99.95%",
+        "100%に近づく"
+      ],
+      "correctIndex": 1,
+      "explanation": "直列構成では、全体が動くのは**両方が動いているときだけ**なので、複合SLAは掛け算になります。0.999 × 0.999 ≒ 0.998、つまり約99.8%で、個別のSLAより低くなります。\n\n冗長化して並列にすればSLAは上がりますが、直列につなぐと下がる点が引っかけです。",
+      "sortOrder": 44,
+      "extra": {
+        "originalId": 31,
+        "subcategory": "コスト管理",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "料金・SLA・コスト管理"
+      }
+    },
+    {
+      "id": "AZ-045",
+      "categoryId": "azure-az-900",
+      "topicId": "23",
+      "groupId": "azure-az-900-g3",
+      "prompt": "中断されてもよいバッチ処理を、Azureの余剰容量を使って安く実行したい場合に適した購入方法はどれですか？",
+      "code": "",
+      "choices": [
+        "予約（Reserved Instances）",
+        "スポットVM",
+        "従量課金の通常VM",
+        "専用ホスト"
+      ],
+      "correctIndex": 1,
+      "explanation": "**スポットVM**は余剰容量を大幅な割引で使えますが、容量が必要になると中断され得ます。中断を許容できる処理向けです。\n\n予約は1年／3年のコミットで割引を受ける方式で、中断はされません。専用ホストは物理サーバーを占有する方式で、安さとは逆方向です。",
+      "sortOrder": 45,
+      "extra": {
+        "originalId": 32,
+        "subcategory": "コスト管理",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "料金・SLA・コスト管理"
+      }
+    },
+    {
+      "id": "AZ-046",
+      "categoryId": "azure-az-900",
+      "topicId": "26",
+      "groupId": "azure-az-900-g3",
+      "prompt": "Azure Policyの役割として最も適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "誰がリソースを削除できるかを決める",
+        "リソースの状態をルールで強制・監査する（例：特定リージョン以外への作成を禁止）",
+        "コスト削減などの推奨事項を提示する",
+        "メトリクスとログを収集する"
+      ],
+      "correctIndex": 1,
+      "explanation": "Policyは権限ではなく**リソース状態の統制**です。ルールに合わない作成を禁止したり、既存リソースを監査したりします。\n\n削除権限はRBAC、推奨事項はAzure Advisor、メトリクスやログの収集はAzure Monitorの役割です。",
+      "sortOrder": 46,
+      "extra": {
+        "originalId": 45,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "ガバナンス・デプロイ・監視ツール"
+      }
+    },
+    {
+      "id": "AZ-047",
+      "categoryId": "azure-az-900",
+      "topicId": "26",
+      "groupId": "azure-az-900-g3",
+      "prompt": "本番のリソースグループを誤って削除できないようにする機能はどれですか？",
+      "code": "",
+      "choices": [
+        "Azure Policy",
+        "リソースロック（CanNotDelete）",
+        "タグ",
+        "Azure Advisor"
+      ],
+      "correctIndex": 1,
+      "explanation": "削除そのものを止める専用機能は、リソースロックの**CanNotDelete**です。権限を持つユーザーでも、ロックを外すまでは削除できません。\n\nPolicyは作成場所の制限など状態の統制、タグは分類用、Advisorは推奨事項で、削除防止の機能ではありません。",
+      "sortOrder": 47,
+      "extra": {
+        "originalId": 46,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "ガバナンス・デプロイ・監視ツール"
+      }
+    },
+    {
+      "id": "AZ-048",
+      "categoryId": "azure-az-900",
+      "topicId": "26",
+      "groupId": "azure-az-900-g3",
+      "prompt": "リソースロックのReadOnlyとCanNotDeleteの違いとして正しいものはどれですか？",
+      "code": "",
+      "choices": [
+        "ReadOnlyは削除だけを禁止し、変更はできる",
+        "ReadOnlyは変更も削除も禁止し、CanNotDeleteは削除だけを禁止して変更はできる",
+        "どちらも読み取りを禁止する",
+        "CanNotDeleteは変更も削除も禁止する"
+      ],
+      "correctIndex": 1,
+      "explanation": "**CanNotDelete**は削除防止（変更は可能）、**ReadOnly**は読み取り専用（変更も削除も不可）です。\n\nどちらも読み取り自体は禁止しません。名前の通り、CanNotDeleteは「削除だけ」が対象です。",
+      "sortOrder": 48,
+      "extra": {
+        "originalId": 47,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "ガバナンス・デプロイ・監視ツール"
+      }
+    },
+    {
+      "id": "AZ-049",
+      "categoryId": "azure-az-900",
+      "topicId": "26",
+      "groupId": "azure-az-900-g3",
+      "prompt": "コスト削減やセキュリティ改善などの推奨事項を受け取るサービスはどれですか？",
+      "code": "",
+      "choices": [
+        "Azure Monitor",
+        "Azure Advisor",
+        "Azure Service Health",
+        "Microsoft Purview"
+      ],
+      "correctIndex": 1,
+      "explanation": "**Azure Advisor**は、構成を分析してコスト・セキュリティ・信頼性などの推奨事項を提示します。\n\nMonitorは「観測」、Service Healthは「Azure側の状態」、Purviewはデータガバナンスのサービスです。「提案するのはAdvisor」と覚えましょう。",
+      "sortOrder": 49,
+      "extra": {
+        "originalId": 48,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "ガバナンス・デプロイ・監視ツール"
+      }
+    },
+    {
+      "id": "AZ-050",
+      "categoryId": "azure-az-900",
+      "topicId": "26",
+      "groupId": "azure-az-900-g3",
+      "prompt": "Azure側の障害や計画メンテナンスの情報を確認するサービスはどれですか？",
+      "code": "",
+      "choices": [
+        "Azure Advisor",
+        "Application Insights",
+        "Azure Service Health",
+        "Log Analytics"
+      ],
+      "correctIndex": 2,
+      "explanation": "**Azure Service Health**は、Azure側の障害・計画メンテナンス・正常性アドバイザリを確認するサービスです。\n\nApplication Insightsは自分のアプリの性能監視、Log Analyticsはログの分析、Advisorは改善の推奨事項で、Azure基盤側の状態を見るものではありません。",
+      "sortOrder": 50,
+      "extra": {
+        "originalId": 49,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "ガバナンス・デプロイ・監視ツール"
+      }
+    },
+    {
+      "id": "AZ-051",
+      "categoryId": "azure-az-900",
+      "topicId": "26",
+      "groupId": "azure-az-900-g3",
+      "prompt": "ARMテンプレートやBicepの説明として適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "宣言型のIaC（Infrastructure as Code）で、望ましい状態を定義してデプロイする",
+        "GUIでリソースを操作する管理画面",
+        "コマンドラインでAzureを操作するツール",
+        "オンプレミスのサーバーを監視するエージェント"
+      ],
+      "correctIndex": 0,
+      "explanation": "ARMテンプレート／Bicepは**宣言型のIaC**です。「どういう状態にしたいか」をコードで定義し、繰り返し同じ構成をデプロイできます。\n\nGUIはAzure Portal、コマンドラインはAzure CLI／PowerShellです。手順を書く命令型ではなく、望ましい状態を宣言する点が特徴です。",
+      "sortOrder": 51,
+      "extra": {
+        "originalId": 50,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "ガバナンス・デプロイ・監視ツール"
+      }
+    },
+    {
+      "id": "AZ-052",
+      "categoryId": "azure-az-900",
+      "topicId": "26",
+      "groupId": "azure-az-900-g3",
+      "prompt": "オンプレミスや他クラウドのサーバーを、Azureの管理下に置くサービスはどれですか？",
+      "code": "",
+      "choices": [
+        "Azure Arc",
+        "Azure Migrate",
+        "Azure Backup",
+        "Azure Front Door"
+      ],
+      "correctIndex": 0,
+      "explanation": "**Azure Arc**は、オンプレミスや他クラウドのリソースをAzure管理下に置き、Policyや監視・ガバナンスを一元化するためのサービスです。移行せずに管理だけをAzureへ寄せられます。\n\nAzure Migrateは移行の評価・実行、Backupはバックアップ、Front Doorはグローバルな負荷分散で、管理の一元化とは役割が違います。",
+      "sortOrder": 52,
+      "extra": {
+        "originalId": 51,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "ガバナンス・デプロイ・監視ツール"
+      }
+    },
+    {
+      "id": "AZ-053",
+      "categoryId": "azure-az-900",
+      "topicId": "18",
+      "groupId": "azure-az-900-g1",
+      "prompt": "クラウドの利点として「予測可能性（predictability）」が指すものはどれですか？",
+      "code": "",
+      "choices": [
+        "障害が起きてもサービスが止まらないこと",
+        "パフォーマンスとコストの見通しを立てやすいこと",
+        "需要に応じて自動でスケールすること",
+        "物理的なセキュリティをプロバイダーが担うこと"
+      ],
+      "correctIndex": 1,
+      "explanation": "予測可能性は、パフォーマンス面（SLAや自動スケールで性能の見通しが立つ）とコスト面（従量課金や料金計算ツールで支出を予測できる）の両方を指します。\n\n障害でも止まらないのは高可用性・信頼性、自動スケールは弾力性、物理セキュリティはセキュリティとガバナンスの利点です。「止まらない」と「見通しが立つ」は別の利点です。",
+      "sortOrder": 53,
+      "extra": {
+        "originalId": 67,
+        "subcategory": "クラウドコンピューティング／クラウドサービスの利点",
+        "chapter": "",
+        "groupName": "クラウドの概念を説明する",
+        "topicTitle": "クラウドモデルと共同責任モデル"
+      }
+    },
+    {
+      "id": "AZ-054",
+      "categoryId": "azure-az-900",
+      "topicId": "19",
+      "groupId": "azure-az-900-g2",
+      "prompt": "主権リージョン（sovereign region）の説明として適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "可用性ゾーンを3つ持つ通常のリージョン",
+        "ペアリージョンを持たないリージョン",
+        "特定の国・地域の法規制やデータ主権の要件に対応するため、通常のAzureリージョンとは分離して運用されるリージョン",
+        "仮想マシンだけを配置できるリージョン"
+      ],
+      "correctIndex": 2,
+      "explanation": "主権リージョンは、政府機関向けなど、データの所在や法規制の要件が厳しい用途のために分離運用されるリージョンです（例：Azure Government、Azure China）。\n\n可用性ゾーンの数やペアリージョンの有無とは関係ありません。",
+      "sortOrder": 54,
+      "extra": {
+        "originalId": 68,
+        "subcategory": "コアアーキテクチャコンポーネント",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "リージョン・可用性ゾーン・リージョンペア"
+      }
+    },
+    {
+      "id": "AZ-055",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "Azure Virtual Desktopの説明として適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "クラウド上の仮想デスクトップとアプリを、利用者の端末へ配信するサービス",
+        "仮想マシンの台数を自動で増減する仕組み",
+        "コンテナを単体で素早く実行するサービス",
+        "オンプレミスのデスクトップをバックアップするサービス"
+      ],
+      "correctIndex": 0,
+      "explanation": "Azure Virtual Desktopは、WindowsデスクトップやアプリをAzure上でホストし、利用者の端末へストリーミング配信する仮想デスクトップ基盤（DaaS）です。\n\n台数の自動増減は仮想マシンスケールセット、単一コンテナの実行はACI、バックアップはAzure Backupの役割です。",
+      "sortOrder": 55,
+      "extra": {
+        "originalId": 69,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-056",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "2つのAzure仮想ネットワーク（VNet）同士を、Azureのバックボーン経由でプライベートに接続し、互いのリソースがプライベートIPで通信できるようにする仕組みはどれですか？",
+      "code": "",
+      "choices": [
+        "VPN Gateway",
+        "VNetピアリング",
+        "ExpressRoute",
+        "Azure DNS"
+      ],
+      "correctIndex": 1,
+      "explanation": "判断基準は「何と何をつなぐか」です。VNetピアリングは、Azure内の2つのVNetをバックボーンで直接つなぎ、プライベートIP同士で通信させる仕組みです。\n\nVPN GatewayとExpressRouteはオンプレミスとAzureをつなぐ接続方式で、両端がAzureのVNetである場合の仕組みではありません。Azure DNSは名前解決のサービスです。",
+      "sortOrder": 56,
+      "extra": {
+        "originalId": 70,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-057",
+      "categoryId": "azure-az-900",
+      "topicId": "22",
+      "groupId": "azure-az-900-g2",
+      "prompt": "プライベートエンドポイントを使うと何ができますか？",
+      "code": "",
+      "choices": [
+        "仮想マシンにパブリックIPアドレスを割り当てられる",
+        "インターネット経由の通信を暗号化できる",
+        "ドメイン名をIPアドレスへ変換できる",
+        "ストレージなどのPaaSサービスへ、自分のVNet内のプライベートIPアドレスで接続できる"
+      ],
+      "correctIndex": 3,
+      "explanation": "プライベートエンドポイントは、PaaSサービスに自分のVNet内のプライベートIPを持たせ、インターネットに出ずにプライベート接続できるようにする仕組みです（Azure Private Link）。\n\nパブリックIPの割り当て、通信の暗号化（VPN）、名前解決（DNS）とは別の機能です。",
+      "sortOrder": 57,
+      "extra": {
+        "originalId": 71,
+        "subcategory": "コンピューティングとネットワークサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "主要コンピューティング・ネットワークサービス"
+      }
+    },
+    {
+      "id": "AZ-058",
+      "categoryId": "azure-az-900",
+      "topicId": "25",
+      "groupId": "azure-az-900-g2",
+      "prompt": "ネットワーク帯域が細く、大量のデータをオンプレミスからAzureへ移すのにオンライン転送では現実的でない場合に使う、物理デバイスを配送してデータを移行するサービスはどれですか？",
+      "code": "",
+      "choices": [
+        "AzCopy",
+        "Azure Storage Explorer",
+        "Azure Data Box",
+        "Azure File Sync"
+      ],
+      "correctIndex": 2,
+      "explanation": "Azure Data Boxは、Microsoftから送られる物理デバイスにデータをコピーして返送し、Azureへ取り込むオフライン移行サービスです。\n\nAzCopyはコマンドラインのオンライン転送ツール、Storage ExplorerはGUIの管理ツール、File SyncはオンプレミスのファイルサーバーとAzure Filesを同期する仕組みです。",
+      "sortOrder": 58,
+      "extra": {
+        "originalId": 72,
+        "subcategory": "ストレージサービス",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ストレージサービスと冗長性（LRS・ZRS・GRS・GZRS）"
+      }
+    },
+    {
+      "id": "AZ-059",
+      "categoryId": "azure-az-900",
+      "topicId": "24",
+      "groupId": "azure-az-900-g2",
+      "prompt": "Microsoft Entra Domain Servicesの説明として適切なものはどれですか？",
+      "code": "",
+      "choices": [
+        "SSOやMFAを提供するID管理の基盤そのもの",
+        "外部組織のユーザーをゲストとして招待する仕組み",
+        "ドメイン参加やグループポリシーなど、従来のActive Directory互換の機能をマネージドで提供するサービス",
+        "条件に応じてアクセスを許可・ブロックする仕組み"
+      ],
+      "correctIndex": 2,
+      "explanation": "Entra Domain Servicesは、ドメイン参加・グループポリシー・LDAP/Kerberosなど、従来のAD DS互換機能をドメインコントローラーを自前で運用せずに使えるマネージドサービスです。\n\nID管理の基盤はEntra ID、ゲスト招待は外部ID、条件判断は条件付きアクセスの役割です。",
+      "sortOrder": 59,
+      "extra": {
+        "originalId": 73,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）"
+      }
+    },
+    {
+      "id": "AZ-060",
+      "categoryId": "azure-az-900",
+      "topicId": "24",
+      "groupId": "azure-az-900-g2",
+      "prompt": "取引先の担当者に、自社のMicrosoft 365やAzureリソースへのアクセスを、相手の組織のアカウントのまま許可したい場合に使う仕組みはどれですか？",
+      "code": "",
+      "choices": [
+        "相手用に自社ドメインのアカウントを新規発行する",
+        "外部ID（ゲストユーザーとして招待する）",
+        "RBACで相手に所有者ロールを割り当てる",
+        "条件付きアクセスで相手のIPを許可する"
+      ],
+      "correctIndex": 1,
+      "explanation": "外部ID（Microsoft Entra External ID／B2Bコラボレーション）では、相手をゲストとして招待し、相手は自組織のアカウントでサインインしたままアクセスできます。自社アカウントを発行して管理する負担がありません。\n\nRBACは「招待した相手に何を許可するか」の割り当て、条件付きアクセスはサインイン条件の判断で、招待の仕組み自体ではありません。",
+      "sortOrder": 60,
+      "extra": {
+        "originalId": 74,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）"
+      }
+    },
+    {
+      "id": "AZ-061",
+      "categoryId": "azure-az-900",
+      "topicId": "24",
+      "groupId": "azure-az-900-g2",
+      "prompt": "Microsoft Defender for Cloudの主な役割はどれですか？",
+      "code": "",
+      "choices": [
+        "リソースの状態をルールで強制・監査する",
+        "コスト削減などの推奨事項だけを提示する",
+        "メトリクスとログを収集して可視化する",
+        "セキュリティ態勢を評価し、脅威からワークロードを保護する"
+      ],
+      "correctIndex": 3,
+      "explanation": "Defender for Cloudは、セキュリティスコアなどで態勢を評価し、推奨事項と脅威保護を提供するセキュリティ管理サービスです。\n\n状態の強制・監査はAzure Policy、コスト等の推奨事項全般はAzure Advisor、メトリクスやログの収集はAzure Monitorの役割です。",
+      "sortOrder": 61,
+      "extra": {
+        "originalId": 75,
+        "subcategory": "ID、アクセス、セキュリティ",
+        "chapter": "",
+        "groupName": "Azureのアーキテクチャとサービスを説明する",
+        "topicTitle": "ID・アクセス・セキュリティ（Entra ID・RBAC・Zero Trust）"
+      }
+    },
+    {
+      "id": "AZ-062",
+      "categoryId": "azure-az-900",
+      "topicId": "26",
+      "groupId": "azure-az-900-g3",
+      "prompt": "Microsoft Purviewの主な役割はどれですか？",
+      "code": "",
+      "choices": [
+        "データのカタログ化や分類など、データガバナンスとコンプライアンスを支援する",
+        "リソースの作成場所をリージョンで制限する",
+        "仮想マシンのバックアップを取る",
+        "アプリケーションの性能を監視する"
+      ],
+      "correctIndex": 0,
+      "explanation": "Microsoft Purviewは、組織のデータを発見・カタログ化・分類し、データガバナンスとコンプライアンスを支援するサービスです。\n\nリージョン制限はAzure Policy、バックアップはAzure Backup、アプリ性能の監視はApplication Insightsの役割です。",
+      "sortOrder": 62,
+      "extra": {
+        "originalId": 76,
+        "subcategory": "ガバナンスとコンプライアンス／リソースの管理とデプロイ／監視ツール",
+        "chapter": "",
+        "groupName": "Azureの管理とガバナンスを説明する",
+        "topicTitle": "ガバナンス・デプロイ・監視ツール"
+      }
+    }
+  ]
+}

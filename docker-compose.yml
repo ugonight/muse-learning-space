@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    container_name: learning-space
+    restart: unless-stopped
+    # 初期状態ではこのPCからだけアクセスできます (http://localhost:8080)。
+    # 自宅LANのスマホ等から使う場合は README の「LAN公開」を参照してください。
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    environment:
+      TZ: Asia/Tokyo
+      # パスワード認証を有効にする場合は .env に APP_PASSWORD_HASH を設定してください。
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:-}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+    volumes:
+      - ./data:/app/data

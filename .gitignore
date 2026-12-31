@@ -1,0 +1,17 @@
+# Rust
+/target
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Runtime data (SQLite DB and personal progress import)
+/data/*
+!/data/.gitkeep
+
+# Secrets / local config
+.env
+
+# Misc
+*.zip
+.DS_Store
