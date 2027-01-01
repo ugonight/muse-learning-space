@@ -1008,15 +1008,16 @@ mod tests {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("content");
         let content = load_content(&dir).unwrap();
         assert_eq!(content.categories.len(), 3);
-        assert_eq!(content.groups.len(), 10);
-        assert_eq!(content.topics.len(), 26);
-        assert_eq!(content.questions.len(), 86);
+        assert_eq!(content.groups.len(), 15);
+        assert_eq!(content.topics.len(), 36);
+        assert_eq!(content.questions.len(), 96);
         assert_eq!(
             content.questions.iter().filter(|q| q.category_id == "azure-az-900").count(),
             72
         );
         assert_eq!(content.questions.iter().filter(|q| q.category_id == "rust").count(), 14);
-        assert_eq!(content.topics.iter().filter(|t| t.category_id == "cpp").count(), 0);
+        assert_eq!(content.topics.iter().filter(|t| t.category_id == "cpp").count(), 10);
+        assert_eq!(content.questions.iter().filter(|q| q.category_id == "cpp").count(), 10);
         // Every diagram block carries its nodes as data.
         let mut diagrams = 0;
         for topic in &content.topics {
