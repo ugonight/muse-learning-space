@@ -47,3 +47,15 @@ Azure Policyが「リソースの設定を統制する」のに対し、Purview�
 - Azure Policy：リソースの設定ルールを強制・監査する
 - Microsoft Defender for Cloud：セキュリティ態勢の評価と脅威保護
 - Service Trust Portal：Microsoftのコンプライアンス文書・監査レポートの入手先
+
+## 追加：Azure Resource Manager（ARM）自体の役割
+
+Azure Resource Manager（ARM）は、Azureリソースの作成・更新・削除を受け付ける、デプロイと管理の基盤サービスです。Azure Portal、CLI、PowerShell、ARMテンプレート／Bicepなど、どの操作手段を使っても、最終的にはARMがリクエストを処理します。操作手段が違っても、裏側の受け付け口はARMに集約されます。
+
+ARMテンプレートはARMへ渡す宣言型の定義ファイルであり、ARM自体はその受け付け・実行基盤です。監視はAzure Monitor、サインインとMFAはMicrosoft Entra ID、データの複製はストレージの冗長性の役割で、ARMとは別です。
+
+## 追加：Application Insights（自分のアプリの中身を見る）
+
+Application Insightsは、開発したWebアプリケーションの応答時間、例外、依存関係の呼び出し状況、利用状況を監視するAzure Monitorの機能です。「自分のアプリの中身」を見るのがApplication Insightsです。
+
+似たサービスとの区別が問われます。Azure Service HealthはAzure側の障害やメンテナンスの通知、Azure Advisorはコストやセキュリティなどの推奨事項、Microsoft Defender for Cloudはセキュリティ態勢の評価と脅威保護です。
