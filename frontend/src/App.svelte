@@ -28,7 +28,7 @@
   let editingTopic = $state(false);
 
   // quiz setup
-  let quizMode = $state<'all' | 'review' | 'group' | 'topic' | 'condition'>('all');
+  let quizMode = $state<'all' | 'review' | 'group' | 'topic' | 'condition'>('group');
   let quizGroupId = $state('');
   let quizTopicId = $state('');
   let conditionMarks = $state<Mark[]>(['unanswered']);
@@ -43,6 +43,12 @@
   const questions = $derived((quiz?.questions ?? []).filter((q) => q.categoryId === categoryId));
   const questionById = $derived(new Map((quiz?.questions ?? []).map((q) => [q.id, q])));
   const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
+  const categoryTopicCount = (id: string) =>
+    (content?.topics ?? []).filter((t) => t.categoryId === id).length;
+  const categoryQuestionCount = (id: string) =>
+    (quiz?.questions ?? []).filter((q) => q.categoryId === id).length;
+  const totalQuestionCount = $derived((quiz?.questions ?? []).length);
+  const understoodCount = $derived(topics.filter((t) => t.status === 'understood').length);
   const groupName = (id: string | null) =>
     (content?.groups ?? []).find((g) => g.id === id)?.name ?? '';
 
@@ -323,17 +329,17 @@
     persistSession();
   }
 
-  function startSelectedMode() {
+  function startSelectedMode(mode: typeof quizMode = quizMode) {
     const catName = categoryName(categoryId);
-    if (quizMode === 'all') {
+    if (mode === 'all') {
       startQuiz(shuffle(questions).slice(0, 10), 'all', `${catName}：全範囲10問`);
-    } else if (quizMode === 'review') {
+    } else if (mode === 'review') {
       const pool = questions.filter((q) => q.topicStatus === 'review');
       startQuiz(shuffle(pool).slice(0, 10), 'review', `${catName}：復習マークのみ`);
-    } else if (quizMode === 'group') {
+    } else if (mode === 'group') {
       const pool = questions.filter((q) => q.groupId === quizGroupId);
       startQuiz(pool, 'group', `${catName}：${groupName(quizGroupId)}`);
-    } else if (quizMode === 'topic') {
+    } else if (mode === 'topic') {
       const pool = questions.filter((q) => q.topicId === quizTopicId);
       const topic = topics.find((t) => t.id === quizTopicId);
       startQuiz(pool, 'topic', `${catName}：${topic?.title ?? ''}`, quizTopicId);
@@ -502,15 +508,18 @@
 </script>
 
 <header class="app-header">
-  <a class="brand" href="#/topics">学習まとめスペース</a>
-  <nav>
-    <a href="#/topics" class:active={route.startsWith('#/topic')}>トピック</a>
-    <a href="#/quiz" class:active={route === '#/quiz'}>クイズ</a>
+  <nav class="segmented" aria-label="メインナビゲーション">
+    <a href="#/topics" class:active={route.startsWith('#/topic')}>学習ノート</a>
+    <a href="#/quiz" class:active={route === '#/quiz'}>
+      クイズ{#if totalQuestionCount > 0}<span class="segmented-count">{totalQuestionCount}問</span>{/if}
+    </a>
+  </nav>
+  <div class="top-actions">
     <a href="#/history" class:active={route === '#/history'}>履歴</a>
     {#if authEnabled && authenticated}
       <button class="link-button" onclick={logout}>ログアウト</button>
     {/if}
-  </nav>
+  </div>
 </header>
 
 <main class="container">
@@ -532,10 +541,15 @@
       </form>
     </section>
   {:else if route === '#/quiz'}
-    <div class="category-tabs" role="tablist">
+    <div class="category-cards" role="tablist" aria-label="カテゴリ">
       {#each categories as cat}
-        <button class:active={categoryId === cat.id} onclick={() => { categoryId = cat.id; session = null; result = null; }}>
-          {cat.name}
+        <button
+          class="category-card cat-{cat.id}"
+          class:active={categoryId === cat.id}
+          onclick={() => { categoryId = cat.id; session = null; result = null; }}
+        >
+          <span class="category-name">{cat.name}</span>
+          <span class="category-meta">{categoryQuestionCount(cat.id)}問 ・ {categoryTopicCount(cat.id)}トピック</span>
         </button>
       {/each}
     </div>
@@ -545,13 +559,18 @@
       {@const sq = session.questions[session.index]}
       <section class="card quiz-card">
         <div class="quiz-meta">
-          <span>{session.targetLabel}</span>
+          <span class="quiz-mode-label">{modeLabel(session.mode)}</span>
           <span>{session.index + 1} / {session.questions.length} 問</span>
         </div>
+        <h1 class="quiz-title">{session.targetLabel}</h1>
         <div class="progress-bar">
           <div style="width: {((session.index + (session.phase === 'feedback' ? 1 : 0)) / session.questions.length) * 100}%"></div>
         </div>
-        <p class="question-id">{q.id} <span class="mark mark-{markOf(q)}">{MARK_LABELS[markOf(q)]}</span></p>
+        <p class="question-head">
+          <span class="question-id">{q.id}</span>
+          <span class="mark mark-{markOf(q)}">{MARK_LABELS[markOf(q)]}</span>
+          <span class="question-topic">{q.topicTitle}</span>
+        </p>
         <div class="question-prompt"><Markdown text={q.prompt} /></div>
         {#if q.code}
           <CodeBlock code={q.code} language={categoryId === 'rust' ? 'rust' : categoryId === 'cpp' ? 'cpp' : 'text'} />
@@ -575,23 +594,23 @@
         </div>
         {#if session.phase === 'answering'}
           <div class="actions">
-            <button class="primary" disabled={session.pendingSelectedIndex === null || busy} onclick={submitAnswer}>
+            <button class="primary wide" disabled={session.pendingSelectedIndex === null || busy} onclick={submitAnswer}>
               回答する
             </button>
-            <button onclick={discardSession}>中断して破棄</button>
+            <button class="subtle" onclick={discardSession}>中断して破棄</button>
           </div>
         {:else}
           {@const lastAnswer = session.answers.find((a) => a.questionId === q.id)}
           <div class="feedback {lastAnswer?.isCorrect ? 'ok' : 'ng'}">
             <strong>{lastAnswer?.isCorrect ? '正解' : '不正解'}</strong>
             <Markdown text={q.explanation} />
-            <p class="muted">
+            <p class="feedback-topic">
               関連トピック:
               <a href="#/topic/{encodeURIComponent(q.topicId)}">{q.topicTitle}</a>
             </p>
           </div>
           <div class="actions">
-            <button class="primary" disabled={busy} onclick={nextQuestion}>
+            <button class="primary wide" disabled={busy} onclick={nextQuestion}>
               {session.index + 1 < session.questions.length ? '次の問題へ' : '結果を見る'}
             </button>
           </div>
@@ -623,11 +642,15 @@
         </div>
       </section>
     {:else}
-      <section class="card">
-        <h1>{categoryName(categoryId)} クイズ</h1>
-        {#if questions.length === 0}
+      <div class="page-head">
+        <p class="eyebrow">クイズ</p>
+        <h1>{categoryName(categoryId)}</h1>
+      </div>
+      {#if questions.length === 0}
+        <section class="card">
           <p class="muted">このカテゴリにはまだ問題がありません。トピックを追加してから、問題を追加してください。</p>
-        {:else}
+        </section>
+      {:else}
           <div class="stats-grid">
             <div class="stat">
               <span class="stat-value">{stats.todayCount}</span>
@@ -641,12 +664,9 @@
               <span class="stat-value">{achievement(questions)}%</span>
               <span class="stat-label">達成率</span>
             </div>
-            <div class="stat">
-              <span class="stat-value">{questions.length}問</span>
-              <span class="stat-label">問題数</span>
-            </div>
           </div>
 
+          <section class="card">
           <h2>印の分布</h2>
           <div class="distribution" aria-label="印の分布">
             {#each (['gold', 'silver', 'bronze', 'review', 'unanswered'] as Mark[]) as mark}
@@ -664,7 +684,9 @@
               <li><span class="mark mark-{mark}">{MARK_LABELS[mark]}</span> {distribution[mark]}問</li>
             {/each}
           </ul>
+          </section>
 
+          <section class="card">
           <h2>カテゴリ別達成率</h2>
           <ul class="achievement-list">
             {#each categories as cat}
@@ -700,6 +722,8 @@
             </svg>
           {/if}
 
+          </section>
+
           {#if savedSession}
             <div class="resume-banner">
               <p>
@@ -713,10 +737,26 @@
             </div>
           {/if}
 
-          <h2>出題モード</h2>
+          <div class="start-cards">
+            <button class="start-card primary-card" onclick={() => startSelectedMode('all')}>
+              <span class="start-title">全範囲10問</span>
+              <span class="start-meta">{categoryName(categoryId)}からランダムに10問</span>
+            </button>
+            <button
+              class="start-card"
+              disabled={questions.filter((q) => q.topicStatus === 'review').length === 0}
+              onclick={() => startSelectedMode('review')}
+            >
+              <span class="start-title">復習マークのみ</span>
+              <span class="start-meta">
+                復習したいトピックの問題 {questions.filter((q) => q.topicStatus === 'review').length}問
+              </span>
+            </button>
+          </div>
+
+          <section class="card">
+          <h2>分野・トピック・条件を指定</h2>
           <div class="mode-list">
-            <label><input type="radio" bind:group={quizMode} value="all" /> 全範囲10問</label>
-            <label><input type="radio" bind:group={quizMode} value="review" /> 復習マークのみ</label>
             <label><input type="radio" bind:group={quizMode} value="group" /> 分野指定</label>
             {#if quizMode === 'group'}
               <select bind:value={quizGroupId}>
@@ -760,7 +800,7 @@
             {/if}
           </div>
           <div class="actions">
-            <button class="primary" onclick={startSelectedMode}>クイズ開始</button>
+            <button class="primary" onclick={() => startSelectedMode()}>クイズ開始</button>
             <button onclick={() => (showAddQuestion = !showAddQuestion)}>問題を追加</button>
           </div>
 
@@ -789,8 +829,13 @@
               <button class="primary" disabled={busy}>追加する</button>
             </form>
           {/if}
-        {/if}
-      </section>
+          </section>
+
+          <a class="row-card" href="#/history">
+            <span>クイズ履歴</span>
+            <span class="row-card-meta">{(quiz?.history ?? []).length}件 ›</span>
+          </a>
+      {/if}
     {/if}
   {:else if route === '#/history'}
     <section class="card">
@@ -826,9 +871,9 @@
     </section>
   {:else if currentTopic}
     {@const topic = currentTopic}
-    <p><a href="#/topics">← トピック一覧へ</a></p>
+    <p class="back-link"><a href="#/topics">← 一覧に戻る</a></p>
     <section class="card">
-      <p class="muted">
+      <p class="eyebrow">
         {categoryName(topic.categoryId)}
         {#if topic.groupId} / {groupName(topic.groupId)}{/if}
         {#if typeof topic.extra.subcategory === 'string' && topic.extra.subcategory}
@@ -920,22 +965,40 @@
       {/if}
     </section>
   {:else}
-    <div class="category-tabs" role="tablist">
+    <div class="category-cards" role="tablist" aria-label="カテゴリ">
       {#each categories as cat}
-        <button class:active={categoryId === cat.id} onclick={() => (categoryId = cat.id)}>
-          {cat.name}
+        <button
+          class="category-card cat-{cat.id}"
+          class:active={categoryId === cat.id}
+          onclick={() => (categoryId = cat.id)}
+        >
+          <span class="category-name">{cat.name}</span>
+          <span class="category-meta">{categoryTopicCount(cat.id)}トピック ・ {categoryQuestionCount(cat.id)}問</span>
         </button>
       {/each}
     </div>
 
-    <section class="card">
-      <div class="list-header">
-        <h1>{categoryName(categoryId)} トピック</h1>
-        <button class="primary" onclick={() => (showAddTopic = !showAddTopic)}>トピックを追加</button>
+    <div class="page-head">
+      <p class="eyebrow">{categoryName(categoryId)}</p>
+      <h1>理解した {understoodCount} / {topics.length} トピック</h1>
+      <div class="progress-bar" aria-label="理解したトピックの割合">
+        <div style="width: {topics.length === 0 ? 0 : (understoodCount / topics.length) * 100}%"></div>
       </div>
       {#if categories.find((c) => c.id === categoryId)?.note}
         <p class="muted">{categories.find((c) => c.id === categoryId)?.note}</p>
       {/if}
+    </div>
+
+    <a class="row-card quiz-link-card" href="#/quiz">
+      <span>クイズで確認する</span>
+      <span class="row-card-meta">{categoryQuestionCount(categoryId)}問 ›</span>
+    </a>
+
+    <section class="card list-card">
+      <div class="list-header">
+        <h2>トピック一覧</h2>
+        <button class="primary" onclick={() => (showAddTopic = !showAddTopic)}>トピックを追加</button>
+      </div>
 
       {#if showAddTopic}
         <form class="form" onsubmit={addTopic}>
@@ -956,17 +1019,18 @@
       {/if}
 
       <div class="filters">
-        <input type="search" placeholder="検索（タイトル・要約・タグ）" bind:value={search} />
-        <select bind:value={groupFilter}>
+        <input type="search" class="search-input" placeholder="検索（タイトル・要約・タグ）" bind:value={search} />
+        <select bind:value={groupFilter} aria-label="グループで絞り込み">
           <option value="all">すべてのグループ</option>
           {#each groups as g}<option value={g.id}>{g.name}</option>{/each}
         </select>
-        <select bind:value={statusFilter}>
-          <option value="all">すべての理解度</option>
-          <option value="unmarked">未設定</option>
-          <option value="understood">理解した</option>
-          <option value="review">復習したい</option>
-        </select>
+      </div>
+      <div class="chip-row" role="group" aria-label="理解度で絞り込み">
+        {#each [['all', 'すべて'], ['unmarked', '未設定'], ['understood', '理解した'], ['review', '復習したい']] as [value, label]}
+          <button class="chip" class:active={statusFilter === value} onclick={() => (statusFilter = value)}>
+            {label}
+          </button>
+        {/each}
       </div>
 
       {#if topics.length === 0}
@@ -978,10 +1042,12 @@
           <h2 class="group-heading">{section.name}</h2>
           <ul class="topic-list">
             {#each section.topics as topic}
-              <li>
-                <a href="#/topic/{encodeURIComponent(topic.id)}">{topic.title}</a>
-                <span class="status status-{topic.status}">{statusLabel(topic.status)}</span>
-                <p class="muted">{topic.summary}</p>
+              <li class="topic-card">
+                <div class="topic-card-head">
+                  <a class="topic-title" href="#/topic/{encodeURIComponent(topic.id)}">{topic.title}</a>
+                  <span class="status status-{topic.status}">{statusLabel(topic.status)}</span>
+                </div>
+                <p class="topic-summary">{topic.summary}</p>
                 <p class="tags">
                   {#each topic.tags as tag}<span class="tag">{tag}</span>{/each}
                 </p>
