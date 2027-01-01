@@ -41,3 +41,16 @@ Azure Data Boxは、Microsoftから物理デバイスを配送してもらい、
 - AzCopy：コマンドラインでオンラインコピー（Blob/Files間の移行やアップロード）
 - Azure Storage Explorer：GUIでストレージを閲覧・アップロード・ダウンロード
 - Azure File Sync：オンプレミスのファイルサーバーとAzure Filesを同期し、よく使うファイルをローカルにキャッシュ
+
+## ストレージサービスの使い分け（何を入れるか）
+
+- Azure Blob Storage：画像・動画・ドキュメントなどの非構造化データをオブジェクトとして大量に保存
+- Azure Queue Storage：コンポーネント間でやり取りするメッセージのキューイング
+- Azure Table Storage：キーと属性によるNoSQLデータ（構造化データ）
+- Azure Files：SMB/NFSでマウントできるファイル共有
+
+## 追加：Azure Migrate（移行の計画と実行）
+
+Azure Migrateは、オンプレミスのサーバーやデータベースを検出・評価し、Azureへの移行を計画・実行するためのサービスです。移行先のサイズやコストの見積もりから、実際の移行までを支援します。
+
+データ移行ツールとの区別が要点です。Azure Data Boxは物理デバイスでデータを運ぶ手段、AzCopyはファイルやBlobのオンライン転送ツール、Azure Backupはバックアップのサービスです。「移行全体の計画と実行」ならAzure Migrate、「データを運ぶ手段」ならData BoxやAzCopyです。

@@ -60,8 +60,8 @@ async fn content_counts_and_quiz_flow() {
     let (status, quiz, _) = call(&app, "GET", "/api/quiz/data", None, None).await;
     assert_eq!(status, StatusCode::OK);
     let questions = quiz["questions"].as_array().unwrap();
-    assert_eq!(questions.len(), 76);
-    assert_eq!(questions.iter().filter(|q| q["categoryId"] == "azure-az-900").count(), 62);
+    assert_eq!(questions.len(), 86);
+    assert_eq!(questions.iter().filter(|q| q["categoryId"] == "azure-az-900").count(), 72);
     assert_eq!(questions.iter().filter(|q| q["categoryId"] == "rust").count(), 14);
 
     // Answer RS-001 wrong: recent results recorded, topic marked for review.
