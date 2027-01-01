@@ -1,1 +1,15 @@
-[]
+- id: cpp-g1
+  name: 基本文法・初期化
+  sortOrder: 1
+- id: cpp-g2
+  name: 所有権・スマートポインタ
+  sortOrder: 2
+- id: cpp-g3
+  name: クラス・多態性
+  sortOrder: 3
+- id: cpp-g4
+  name: 標準ライブラリ
+  sortOrder: 4
+- id: cpp-g5
+  name: Qt
+  sortOrder: 5

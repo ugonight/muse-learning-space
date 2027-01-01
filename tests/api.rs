@@ -51,18 +51,19 @@ async fn content_counts_and_quiz_flow() {
     let (status, content, _) = call(&app, "GET", "/api/content", None, None).await;
     assert_eq!(status, StatusCode::OK);
     let topics = content["topics"].as_array().unwrap();
-    assert_eq!(topics.len(), 26);
+    assert_eq!(topics.len(), 36);
     assert_eq!(topics.iter().filter(|t| t["categoryId"] == "rust").count(), 17);
     assert_eq!(topics.iter().filter(|t| t["categoryId"] == "azure-az-900").count(), 9);
-    assert_eq!(topics.iter().filter(|t| t["categoryId"] == "cpp").count(), 0);
+    assert_eq!(topics.iter().filter(|t| t["categoryId"] == "cpp").count(), 10);
     assert_eq!(content["categories"].as_array().unwrap().len(), 3);
 
     let (status, quiz, _) = call(&app, "GET", "/api/quiz/data", None, None).await;
     assert_eq!(status, StatusCode::OK);
     let questions = quiz["questions"].as_array().unwrap();
-    assert_eq!(questions.len(), 86);
+    assert_eq!(questions.len(), 96);
     assert_eq!(questions.iter().filter(|q| q["categoryId"] == "azure-az-900").count(), 72);
     assert_eq!(questions.iter().filter(|q| q["categoryId"] == "rust").count(), 14);
+    assert_eq!(questions.iter().filter(|q| q["categoryId"] == "cpp").count(), 10);
 
     // Answer RS-001 wrong: recent results recorded, topic marked for review.
     let rs1 = questions.iter().find(|q| q["id"] == "RS-001").unwrap().clone();

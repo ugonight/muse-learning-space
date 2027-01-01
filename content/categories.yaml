@@ -11,6 +11,5 @@
 - id: cpp
   dir: cpp
   name: C++
-  note: 今後追加予定
   sortOrder: 3
   questionIdPrefix: CPP
