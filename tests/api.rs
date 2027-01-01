@@ -13,7 +13,7 @@ fn test_config(name: &str, password: Option<&str>) -> Config {
         host: "127.0.0.1".into(),
         port: 0,
         database_path: dir.join("app.db").to_string_lossy().into_owned(),
-        seed_path: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("seed/content.json"),
+        content_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("content"),
         progress_import_path: dir.join("progress-import.json"),
         static_dir: dir.join("no-static"),
         password_hash: password.map(learning_space::auth::sha256_hex),
@@ -43,7 +43,7 @@ async fn call(app: &axum::Router, method: &str, uri: &str, body: Option<Value>, 
 }
 
 #[tokio::test]
-async fn seed_counts_and_quiz_flow() {
+async fn content_counts_and_quiz_flow() {
     let config = test_config("flow", None);
     let state = prepare_state(&config).await.unwrap();
     let app = build_app(state, &config.static_dir);

@@ -1,0 +1,16 @@
+- id: rust
+  dir: rust
+  name: Rust
+  sortOrder: 1
+  questionIdPrefix: RS
+- id: azure-az-900
+  dir: azure
+  name: Azure (AZ-900)
+  sortOrder: 2
+  questionIdPrefix: AZ
+- id: cpp
+  dir: cpp
+  name: C++
+  note: 今後追加予定
+  sortOrder: 3
+  questionIdPrefix: CPP

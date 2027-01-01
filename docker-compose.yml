@@ -15,3 +15,6 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-}
     volumes:
       - ./data:/app/data
+      # content/ をマウントするので、問題・トピックの追加や修正は
+      # イメージの再ビルドなしで `docker compose restart` だけで反映されます。
+      - ./content:/app/content:ro

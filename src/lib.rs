@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod content;
 pub mod db;
 pub mod models;
 pub mod routes;
@@ -31,7 +32,7 @@ pub struct Config {
     pub host: String,
     pub port: u16,
     pub database_path: String,
-    pub seed_path: PathBuf,
+    pub content_dir: PathBuf,
     pub progress_import_path: PathBuf,
     pub static_dir: PathBuf,
     pub password_hash: Option<String>,
@@ -55,8 +56,8 @@ impl Config {
                 .unwrap_or(8080),
             database_path: std::env::var("DATABASE_PATH")
                 .unwrap_or_else(|_| "data/app.db".into()),
-            seed_path: std::env::var("CONTENT_SEED_PATH")
-                .unwrap_or_else(|_| "seed/content.json".into())
+            content_dir: std::env::var("CONTENT_DIR")
+                .unwrap_or_else(|_| "content".into())
                 .into(),
             progress_import_path: std::env::var("PROGRESS_IMPORT_PATH")
                 .unwrap_or_else(|_| "data/progress-import.json".into())
@@ -137,20 +138,23 @@ fn generate_secret() -> String {
 pub async fn prepare_state(config: &Config) -> Result<AppState> {
     let pool = db::connect(&config.database_path).await?;
 
-    if config.seed_path.exists() {
-        let raw = std::fs::read_to_string(&config.seed_path)
-            .with_context(|| format!("failed to read seed {}", config.seed_path.display()))?;
-        let seed: models::SeedContent = serde_json::from_str(&raw)
-            .with_context(|| format!("failed to parse seed {}", config.seed_path.display()))?;
-        db::import_seed(&pool, &seed).await?;
+    if config.content_dir.exists() {
+        let content = content::load_content(&config.content_dir).with_context(|| {
+            format!("failed to load content from {}", config.content_dir.display())
+        })?;
+        db::import_content(&pool, &content).await?;
         tracing::info!(
-            "seed imported: {} categories, {} topics, {} questions",
-            seed.categories.len(),
-            seed.topics.len(),
-            seed.questions.len()
+            "content imported from {}: {} categories, {} topics, {} questions",
+            config.content_dir.display(),
+            content.categories.len(),
+            content.topics.len(),
+            content.questions.len()
         );
     } else {
-        tracing::warn!("seed file {} not found; starting without seed content", config.seed_path.display());
+        tracing::warn!(
+            "content dir {} not found; starting without content",
+            config.content_dir.display()
+        );
     }
 
     if config.progress_import_path.exists() {
