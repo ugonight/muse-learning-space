@@ -145,3 +145,30 @@ export const MARK_LABELS: Record<Mark, string> = {
   review: '要復習',
   unanswered: '未回答',
 };
+
+export interface NewTopicDraft {
+  title: string;
+  summary: string;
+  tags: string;
+  groupId: string;
+  groupName: string;
+  body: string;
+}
+
+export interface NewQuestionDraft {
+  topicId: string;
+  prompt: string;
+  code: string;
+  choices: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface EditTopicDraft {
+  title: string;
+  summary: string;
+  tags: string;
+  groupId: string;
+}
+
+export type QuizMode = 'all' | 'review' | 'group' | 'topic' | 'condition';
