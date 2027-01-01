@@ -29,7 +29,11 @@
     caption={String(block.caption ?? '')}
   />
 {:else if block.type === 'diagram'}
-  <Diagram kind={String(block.kind ?? '')} caption={String(block.caption ?? '')} />
+  <Diagram
+    nodes={Array.isArray(block.nodes) ? block.nodes : []}
+    arrows={Array.isArray(block.arrows) ? block.arrows : []}
+    caption={String(block.caption ?? '')}
+  />
 {:else if block.type === 'compare'}
   <section class="block">
     <table class="compare-table">

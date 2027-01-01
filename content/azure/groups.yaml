@@ -1,0 +1,9 @@
+- id: azure-az-900-g1
+  name: クラウドの概念を説明する
+  sortOrder: 1
+- id: azure-az-900-g2
+  name: Azureのアーキテクチャとサービスを説明する
+  sortOrder: 2
+- id: azure-az-900-g3
+  name: Azureの管理とガバナンスを説明する
+  sortOrder: 3

@@ -78,9 +78,11 @@ async fn init_schema(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-/// Idempotently upserts seed content. User-created rows and soft-deleted
-/// seed rows are preserved (a deleted seed topic is not resurrected).
-pub async fn import_seed(pool: &SqlitePool, seed: &SeedContent) -> Result<()> {
+/// Idempotently upserts content loaded from `content/`. User-created rows
+/// and soft-deleted content rows are preserved (a deleted topic is not
+/// resurrected), and progress / history tables are never touched.
+/// Content rows keep `source='seed'` for compatibility with existing DBs.
+pub async fn import_content(pool: &SqlitePool, seed: &SeedContent) -> Result<()> {
     let mut tx = pool.begin().await?;
     for c in &seed.categories {
         sqlx::query(

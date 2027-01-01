@@ -15,11 +15,17 @@ export interface Group {
   sortOrder: number;
 }
 
+export interface DiagramNode {
+  label: string;
+  sub?: string;
+  tone?: 'ok' | 'ng' | 'accent';
+}
+
 export type Block =
   | { type: 'section'; heading?: string; body: string }
   | { type: 'points'; heading?: string; items: string[] }
   | { type: 'code'; language?: string; title?: string; code: string; caption?: string }
-  | { type: 'diagram'; kind: string; caption?: string }
+  | { type: 'diagram'; caption?: string; nodes: DiagramNode[]; arrows?: string[] }
   | { type: 'compare'; leftLabel: string; rightLabel: string; rows: { label: string; left: string; right: string }[] }
   | { type: 'pitfalls'; heading?: string; items: string[] }
   | { type: string; [key: string]: unknown };

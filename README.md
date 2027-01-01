@@ -24,7 +24,7 @@ docker compose up -d --build
 
 3. ブラウザで <http://localhost:8080> を開きます。
 
-初回起動時に、トピック・問題のseedデータと、`data\progress-import.json` に入っている個人の進捗（理解度・履歴・正誤など）が自動で取り込まれます。
+初回起動時に、`content\` 配下のトピック・問題と、`data\progress-import.json` に入っている個人の進捗（理解度・履歴・正誤など）が自動で取り込まれます。
 
 ### 停止・再起動・ログ
 
@@ -35,13 +35,21 @@ docker compose logs -f app   # ログを見る
 docker compose ps            # 状態確認
 ```
 
-### 更新（コードやseedを変更したとき）
+### 更新（コードやコンテンツを変更したとき）
+
+コードを変更したときは再ビルドします。
 
 ```powershell
 docker compose up -d --build
 ```
 
-seed（`seed\content.json`）の変更は起動時に冪等に反映されます。自分で追加したトピック・問題や、削除したseedトピックは上書きされません。
+`content\` 配下の問題・トピックの追加や修正は、再ビルドなしで再起動だけで反映されます（`docker-compose.yml` でマウントしています）。
+
+```powershell
+docker compose restart
+```
+
+コンテンツの変更は起動時に冪等にDBへ反映されます。アプリ画面から自分で追加したトピック・問題や、削除したトピックは上書きされません。進捗・履歴にも触れません。
 
 ## データの置き場所とバックアップ
 
@@ -114,11 +122,93 @@ ports:
 - クイズトップに印の分布グラフ、カテゴリ別達成率、今日解いた数、連続日数、正解率推移（直近14日）
 - クイズ履歴
 
-## データseedの仕組み
+## コンテンツの追加・修正（content/）
 
-- `seed/content.json`: カテゴリ・グループ・トピック・問題のコンテンツ。Gitで管理でき、起動時に冪等にDBへ投入されます。問題を追加・修正したい場合はこのファイルを編集して再起動するか、アプリ画面から問題を追加してください（画面から追加した問題はDBに保存され、seedには書き戻されません）。
+トピックと問題の正本は `content\` 配下のMarkdownファイルです。Gitで管理でき、起動時に検証されて冪等にDBへ投入されます。アプリ画面から追加したトピック・問題はDBに保存され、`content\` には書き戻されません。
+
+```text
+content/
+├── categories.yaml        # カテゴリ一覧（id・ディレクトリ名・表示名など）
+├── rust/
+│   ├── groups.yaml        # このカテゴリのグループ（分野）一覧
+│   ├── topics/            # 1トピック1ファイル
+│   └── questions/         # 1問題1ファイル（ファイル名 = 問題ID）
+├── azure/                 # カテゴリIDは azure-az-900、ディレクトリは azure
+└── cpp/                   # トピック0件でもカテゴリとして表示されます
+```
+
+### 問題を追加する
+
+`content\azure\questions\AZ-063.md` のようなファイルを1つ置くだけです。IDはカテゴリ末尾の次の番号にしてください（既存IDと重複すると起動時にエラーになります）。
+
+```markdown
+---
+id: AZ-063
+topicId: "18"          # 対応するトピックのID
+groupId: azure-az-900-g1
+choices:
+  - 選択肢A
+  - 選択肢B
+  - 選択肢C
+  - 選択肢D
+correctIndex: 0        # 正解の選択肢番号（0始まり）
+sortOrder: 63          # 省略時はID末尾の数字
+---
+
+問題文をここに書きます。コードがある場合はコードフェンスを1つ置けます。
+
+## 解説
+
+解説をここに書きます。Markdownが使えます。
+```
+
+### トピックを追加する
+
+`content\rust\topics\18-new-topic.md` のようなファイルを置きます。本文はMarkdownで、`## 見出し` ごとにセクションになります。見出し直下が箇条書きだけの場合はポイント一覧、`## 間違えやすいポイント` の箇条書きは注意点ブロックとして表示されます。
+
+````markdown
+---
+id: "27"               # 既存トピックと重複しないID
+groupId: rust-g1
+title: トピックのタイトル
+summary: 一覧に表示される要約
+tags: [タグ1, タグ2]
+sortOrder: 18
+---
+
+## 見出し
+
+本文です。
+
+```rust title="コードのタイトル" caption="コード下の注釈（任意）"
+fn main() {}
+```
+
+```diagram
+caption: 図解のキャプション
+nodes:
+  - label: ノードA
+    sub: 補足（任意）
+    tone: ok           # ok / ng / accent（任意）
+  - label: ノードB
+arrows: ["→"]          # 省略時はすべて →
+```
+
+```compare
+leftLabel: Rust
+rightLabel: C++
+rows:
+  - label: 項目
+    left: Rust側
+    right: C++側
+```
+````
+
+カテゴリやグループ自体を増やす場合は、`content\categories.yaml` にカテゴリ（`id`・`dir`・`name`・`questionIdPrefix` など）を追加し、`content\<dir>\groups.yaml` を置いてください。
+
+起動時には、IDの重複、存在しないトピック／グループへの参照、選択肢数と `correctIndex` の範囲、図解のノード数と矢印数の不一致などが検証され、問題がある場合はファイル名付きのエラーで起動が止まります。コンテンツを直して再起動してください。
+
 - `data/progress-import.json`: 個人の進捗（理解度・メモ・履歴・正誤・回答イベント）。`.gitignore` 対象で、GitHubには上がりません。初回起動時に一度だけ取り込まれます。
-- トピックのブロック形式: `section`（見出し＋Markdown本文）、`points`（箇条書き）、`code`（言語・タイトル・コード・キャプション）、`diagram`（`kind` で図解の種類を指定＋キャプション）、`compare`（比較表）、`pitfalls`（間違えやすいポイント）。
 
 ## 開発手順
 
@@ -151,7 +241,7 @@ npm run build   # 本番ビルド
 | --- | --- | --- |
 | `HOST` / `PORT` | `0.0.0.0` / `8080` | 待ち受けアドレス |
 | `DATABASE_PATH` | `data/app.db` | SQLiteファイル |
-| `CONTENT_SEED_PATH` | `seed/content.json` | コンテンツseed |
+| `CONTENT_DIR` | `content` | コンテンツ（Markdownファイル群）のディレクトリ |
 | `PROGRESS_IMPORT_PATH` | `data/progress-import.json` | 進捗インポート |
 | `STATIC_DIR` | `frontend/dist` | 静的フロントエンド |
 | `APP_PASSWORD_HASH` / `APP_PASSWORD` | （なし） | 設定するとパスワード認証が有効 |
@@ -163,8 +253,9 @@ npm run build   # 本番ビルド
 .
 ├── Cargo.toml / Cargo.lock
 ├── Dockerfile / docker-compose.yml
-├── seed/
-│   └── content.json        # トピック・問題のseed（Git管理）
+├── content/                # トピック・問題の正本（Markdown、Git管理）
+│   ├── categories.yaml
+│   └── <カテゴリ>/         # groups.yaml、topics/*.md、questions/*.md
 ├── data/
 │   ├── app.db              # SQLite DB（実行時に作成、Git管理外）
 │   └── progress-import.json # 個人進捗の初回取り込み用（Git管理外）
@@ -172,9 +263,10 @@ npm run build   # 本番ビルド
 │   ├── main.rs             # エントリポイント
 │   ├── lib.rs              # 設定・ルーティング・起動処理
 │   ├── routes.rs           # APIハンドラ
-│   ├── db.rs               # スキーマ・seed/進捗インポート
+│   ├── content.rs          # content/ の読み込みと検証
+│   ├── db.rs               # スキーマ・コンテンツ/進捗インポート
 │   ├── auth.rs             # パスワード認証・セッションCookie
-│   └── models.rs           # seed/進捗のデータ型
+│   └── models.rs           # コンテンツ/進捗のデータ型
 ├── tests/
 │   └── api.rs              # API統合テスト
 └── frontend/

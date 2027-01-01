@@ -24,13 +24,13 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=backend /learning-space /app/learning-space
 COPY --from=frontend /build/frontend/dist /app/static
-COPY seed /app/seed
+COPY content /app/content
 RUN mkdir -p /app/data && chown -R appuser:appuser /app
 USER appuser
 ENV HOST=0.0.0.0 \
     PORT=8080 \
     DATABASE_PATH=/app/data/app.db \
-    CONTENT_SEED_PATH=/app/seed/content.json \
+    CONTENT_DIR=/app/content \
     PROGRESS_IMPORT_PATH=/app/data/progress-import.json \
     STATIC_DIR=/app/static
 EXPOSE 8080
