@@ -1010,10 +1010,10 @@ mod tests {
         assert_eq!(content.categories.len(), 3);
         assert_eq!(content.groups.len(), 15);
         assert_eq!(content.topics.len(), 36);
-        assert_eq!(content.questions.len(), 96);
+        assert_eq!(content.questions.len(), 106);
         assert_eq!(
             content.questions.iter().filter(|q| q.category_id == "azure-az-900").count(),
-            72
+            82
         );
         assert_eq!(content.questions.iter().filter(|q| q.category_id == "rust").count(), 14);
         assert_eq!(content.topics.iter().filter(|t| t.category_id == "cpp").count(), 10);

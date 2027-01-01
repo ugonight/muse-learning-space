@@ -59,3 +59,15 @@ ARMテンプレートはARMへ渡す宣言型の定義ファイルであり、AR
 Application Insightsは、開発したWebアプリケーションの応答時間、例外、依存関係の呼び出し状況、利用状況を監視するAzure Monitorの機能です。「自分のアプリの中身」を見るのがApplication Insightsです。
 
 似たサービスとの区別が問われます。Azure Service HealthはAzure側の障害やメンテナンスの通知、Azure Advisorはコストやセキュリティなどの推奨事項、Microsoft Defender for Cloudはセキュリティ態勢の評価と脅威保護です。
+
+## 追加：Cloud Shell・CLI・PowerShell
+
+Azure Cloud Shellは、ブラウザ上で使えるシェル環境で、Azure CLI（Bash）とAzure PowerShellの両方があらかじめ用意され、サインイン済みの状態で使えます。自分のPCにインストールして使うのがAzure CLIやAzure PowerShell単体で、GUIで操作するWebポータルはAzure Portalです。「インストール不要でブラウザから」がCloud Shellの特徴です。
+
+## 追加：Log Analytics（ログをクエリで分析する）
+
+Log Analyticsは、Azure Monitorで収集したログデータを、Kustoクエリ言語（KQL）のクエリを使って検索・集計・分析するためのツールです。Application Insightsはアプリのパフォーマンス監視、Azure Service HealthはAzure側の障害通知、Azure Advisorは推奨事項の提示です。「ログをクエリで掘る」のがLog Analyticsです。
+
+## 追加：Azure Arc（Azureの外をAzureの管理下に）
+
+Azure Arcは、オンプレミスや他クラウドにあるサーバー、Kubernetesクラスター、データベースなどをAzureへ接続し、Azure Policyや監視などの管理を一元的に適用できるようにする仕組みです。リソースの作成・更新・削除を受け付ける基盤はARM、データを物理デバイスで移行するのはData Box、仮想ネットワーク同士のプライベート接続はピアリングです。「Azureの外にあるものをAzureの管理下に入れる」のがArcです。
