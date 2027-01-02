@@ -54,3 +54,12 @@ Azure Data Boxは、Microsoftから物理デバイスを配送してもらい、
 Azure Migrateは、オンプレミスのサーバーやデータベースを検出・評価し、Azureへの移行を計画・実行するためのサービスです。移行先のサイズやコストの見積もりから、実際の移行までを支援します。
 
 データ移行ツールとの区別が要点です。Azure Data Boxは物理デバイスでデータを運ぶ手段、AzCopyはファイルやBlobのオンライン転送ツール、Azure Backupはバックアップのサービスです。「移行全体の計画と実行」ならAzure Migrate、「データを運ぶ手段」ならData BoxやAzCopyです。
+
+## 追加：ストレージアカウントの種類
+
+ストレージアカウントの種類は「全部入りで標準」か「特定用途に特化して高速」かで見分けます。Standard汎用v2は、Blob、Files、Queue、Tableのすべてを利用でき、冗長性の選択肢も最も多いため、ほとんどの用途で推奨されます。
+
+Premium系（PremiumブロックBlob、Premiumファイル共有、PremiumページBlob）はSSDで低レイテンシ・高スループットが必要な用途向けですが、対応するサービスが限定されます。迷ったら汎用v2、性能要件が明確な場合にPremium、と覚えます。
+
+- Standard汎用v2：Blob／Files／Queue／Tableのすべて、ほとんどの用途で推奨
+- PremiumブロックBlob／ファイル共有／ページBlob：特定用途に特化して高速、対応サービスは限定

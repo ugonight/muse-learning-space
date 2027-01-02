@@ -60,8 +60,8 @@ async fn content_counts_and_quiz_flow() {
     let (status, quiz, _) = call(&app, "GET", "/api/quiz/data", None, None).await;
     assert_eq!(status, StatusCode::OK);
     let questions = quiz["questions"].as_array().unwrap();
-    assert_eq!(questions.len(), 96);
-    assert_eq!(questions.iter().filter(|q| q["categoryId"] == "azure-az-900").count(), 72);
+    assert_eq!(questions.len(), 106);
+    assert_eq!(questions.iter().filter(|q| q["categoryId"] == "azure-az-900").count(), 82);
     assert_eq!(questions.iter().filter(|q| q["categoryId"] == "rust").count(), 14);
     assert_eq!(questions.iter().filter(|q| q["categoryId"] == "cpp").count(), 10);
 
